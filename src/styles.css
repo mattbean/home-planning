@@ -131,7 +131,6 @@ kbd {
   grid-template-rows: var(--topbar) 1fr;
   grid-template-columns: var(--sidebar) minmax(0, 1fr) 0;
   height: 100%;
-  transition: grid-template-columns 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .app.has-inspector {
   grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--inspector);

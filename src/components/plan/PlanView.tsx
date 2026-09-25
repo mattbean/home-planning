@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Floor, Furniture, Opening, OpeningType, Room, Vec2 } from '../../store/types'
 import { commitFloor, getFloor, liveFloor, useFloor, useStore, type Placement } from '../../store/store'
 import {
@@ -405,6 +405,8 @@ export function PlanView() {
       case 'dim': {
         const room = f.rooms.find((r) => r.id === hit.id)
         if (!room) return
+        // Keep the browser from moving focus away from the editor we're about to show.
+        e.preventDefault()
         const [a, b] = [room.points[hit.index!], room.points[(hit.index! + 1) % room.points.length]]
         const r = svgRef.current!.getBoundingClientRect()
         setEditing({ roomId: room.id, index: hit.index!, x: e.clientX - r.left, y: e.clientY - r.top, value: fmt(dist(a, b)) })
@@ -798,54 +800,36 @@ export function PlanView() {
         <g transform={`translate(${tx} ${ty}) scale(${zoom})`}>
           {below && <GhostFloor floor={below} walls={belowWalls} pal={pal} />}
 
-          {floor.rooms.map((room) => {
-            const info = kindInfo(room.kind)
-            const isSel = selRoom?.id === room.id
-            const isHover = hover === `room:${room.id}:`
-            return (
-              <polygon
-                key={room.id}
-                data-kind="room"
-                data-id={room.id}
-                points={room.points.map((p) => `${p.x},${p.y}`).join(' ')}
-                fill={theme === 'dark' ? info.fillDark : info.fill}
-                stroke={isSel ? pal.accent : 'none'}
-                strokeWidth={isSel ? 2 : 0}
-                {...NS}
-                style={{ cursor: tool === 'select' ? (isSel ? 'move' : 'pointer') : undefined, filter: isHover && !isSel && !dragging ? 'brightness(0.97)' : undefined }}
-              />
-            )
-          })}
+          {floor.rooms.map((room) => (
+            <PlanRoom key={room.id} room={room} dark={theme === 'dark'} selected={selRoom?.id === room.id} hovered={hover === `room:${room.id}:` && !dragging} tool={tool} accent={pal.accent} />
+          ))}
           {selRoom && <polygon points={selRoom.points.map((p) => `${p.x},${p.y}`).join(' ')} fill={pal.accentSoft} pointerEvents="none" />}
 
           {sortedFurniture.map((item) => (
-            <g
+            <PlanItem
               key={item.id}
-              data-kind="furniture"
-              data-id={item.id}
-              transform={`translate(${item.x} ${item.y}) rotate(${item.rotation})`}
-              style={{ cursor: tool === 'select' ? (dragging === 'furniture' ? 'grabbing' : 'grab') : undefined }}
-              opacity={item.type === 'stairs' ? 0.98 : 1}
-            >
-              <FurnitureSymbol type={item.type} w={item.width} d={item.depth} color={item.color ?? '#999'} h={furnitureHeight(item, floor)} />
-              {hover === `furniture:${item.id}:` && selFurniture?.id !== item.id && !dragging && (
-                <rect x={-item.width / 2} y={-item.depth / 2} width={item.width} height={item.depth} fill="none" stroke={pal.accent} strokeWidth={1.5} {...NS} pointerEvents="none" />
-              )}
-            </g>
+              item={item}
+              height={furnitureHeight(item, floor)}
+              hovered={hover === `furniture:${item.id}:` && selFurniture?.id !== item.id && !dragging}
+              grabbing={dragging === 'furniture'}
+              tool={tool}
+              accent={pal.accent}
+            />
           ))}
 
-          {walls.map((w, i) => {
-            const isHover = (hover === `wall::${i}` && tool === 'select' && !dragging && !placing) || selWall?.key === w.key
-            const vertical = Math.abs(w.a.x - w.b.x) < 1e-6
-            const horizontal = Math.abs(w.a.y - w.b.y) < 1e-6
-            return (
-              <g key={w.key} data-kind="wall" data-index={i} style={{ cursor: tool === 'select' ? (vertical ? 'ew-resize' : horizontal ? 'ns-resize' : 'move') : undefined }}>
-                {solidSpans(w, floor.openings).map(([a, b], k) => (
-                  <line key={k} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={isHover ? pal.accent : pal.wall} strokeWidth={Math.max(w.thickness, px(3))} />
-                ))}
-              </g>
-            )
-          })}
+          {walls.map((w, i) => (
+            <PlanWall
+              key={w.key}
+              wall={w}
+              index={i}
+              openings={floor.openings}
+              highlight={(hover === `wall::${i}` && tool === 'select' && !dragging && !placing) || selWall?.key === w.key}
+              tool={tool}
+              color={pal.wall}
+              accent={pal.accent}
+              minWidth={px(3)}
+            />
+          ))}
           {/* Invisible fat hit area so thin walls are easy to grab. */}
           {tool === 'select' &&
             walls.map((w, i) => (
@@ -999,6 +983,45 @@ export function PlanView() {
 }
 
 // ── Pieces ─────────────────────────────────────────────────────────────────
+// Memoized so that dragging one thing only re-renders that thing.
+
+const PlanRoom = memo(function PlanRoom({ room, dark, selected, hovered, tool, accent }: { room: Room; dark: boolean; selected: boolean; hovered: boolean; tool: string; accent: string }) {
+  const info = kindInfo(room.kind)
+  return (
+    <polygon
+      data-kind="room"
+      data-id={room.id}
+      points={room.points.map((p) => `${p.x},${p.y}`).join(' ')}
+      fill={dark ? info.fillDark : info.fill}
+      stroke={selected ? accent : 'none'}
+      strokeWidth={selected ? 2 : 0}
+      {...NS}
+      style={{ cursor: tool === 'select' ? (selected ? 'move' : 'pointer') : undefined, filter: hovered && !selected ? 'brightness(0.97)' : undefined }}
+    />
+  )
+})
+
+const PlanItem = memo(function PlanItem({ item, height, hovered, grabbing, tool, accent }: { item: Furniture; height: number; hovered: boolean; grabbing: boolean; tool: string; accent: string }) {
+  return (
+    <g data-kind="furniture" data-id={item.id} transform={`translate(${item.x} ${item.y}) rotate(${item.rotation})`} style={{ cursor: tool === 'select' ? (grabbing ? 'grabbing' : 'grab') : undefined }}>
+      <FurnitureSymbol type={item.type} w={item.width} d={item.depth} color={item.color ?? '#999'} h={height} />
+      {hovered && <rect x={-item.width / 2} y={-item.depth / 2} width={item.width} height={item.depth} fill="none" stroke={accent} strokeWidth={1.5} {...NS} pointerEvents="none" />}
+    </g>
+  )
+})
+
+const PlanWall = memo(function PlanWall({ wall: w, index, openings, highlight, tool, color, accent, minWidth }: { wall: Wall; index: number; openings: Opening[]; highlight: boolean; tool: string; color: string; accent: string; minWidth: number }) {
+  const vertical = Math.abs(w.a.x - w.b.x) < 1e-6
+  const horizontal = Math.abs(w.a.y - w.b.y) < 1e-6
+  const spans = useMemo(() => solidSpans(w, openings), [w, openings])
+  return (
+    <g data-kind="wall" data-index={index} style={{ cursor: tool === 'select' ? (vertical ? 'ew-resize' : horizontal ? 'ns-resize' : 'move') : undefined }}>
+      {spans.map(([a, b], k) => (
+        <line key={k} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={highlight ? accent : color} strokeWidth={Math.max(w.thickness, minWidth)} />
+      ))}
+    </g>
+  )
+})
 
 function Grid({ size, camera, units, pal }: { size: { w: number; h: number }; camera: { cx: number; cy: number; zoom: number }; units: 'imperial' | 'metric'; pal: Palette }) {
   const { w, h } = size
@@ -1051,7 +1074,7 @@ function GhostFloor({ floor, walls, pal }: { floor: Floor; walls: Wall[]; pal: P
   )
 }
 
-export function OpeningShape({ o, thickness, pal, selected, hovered, interactive, zoom, cover }: { o: Opening; thickness: number; pal: Palette; selected: boolean; hovered: boolean; interactive: boolean; zoom: number; cover?: boolean }) {
+export const OpeningShape = memo(function OpeningShape({ o, thickness, pal, selected, hovered, interactive, zoom, cover }: { o: Opening; thickness: number; pal: Palette; selected: boolean; hovered: boolean; interactive: boolean; zoom: number; cover?: boolean }) {
   const rad = (o.angle * Math.PI) / 180
   const dir = { x: Math.cos(rad), y: Math.sin(rad) }
   const n = { x: -dir.y, y: dir.x }
@@ -1120,7 +1143,7 @@ export function OpeningShape({ o, thickness, pal, selected, hovered, interactive
       )}
     </g>
   )
-}
+})
 
 const px2 = (zoom: number) => 1.5 / zoom
 
@@ -1439,8 +1462,11 @@ function DimEditor({ editing, units, onDone }: { editing: { x: number; y: number
   const ref = useRef<HTMLInputElement>(null)
   const done = useRef(false)
   useEffect(() => {
-    ref.current?.focus()
-    ref.current?.select()
+    const id = requestAnimationFrame(() => {
+      ref.current?.focus()
+      ref.current?.select()
+    })
+    return () => cancelAnimationFrame(id)
   }, [])
   const finish = (v: string | null) => {
     if (done.current) return

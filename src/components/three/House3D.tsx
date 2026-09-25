@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactElement } from 'react'
+import { memo, useCallback, useMemo, useRef, type ReactElement } from 'react'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { Floor, Furniture, Opening, Room, Selection, Vec2 } from '../../store/types'
@@ -30,66 +30,62 @@ export interface FloorSceneProps {
 }
 
 export const Floor3D = memo(function Floor3D(props: FloorSceneProps) {
-  const { floor, below, elevation, cut, ceilings, selection, accent, onSelect, onFloorClick, onDragStart, interactive } = props
+  const { floor, below, elevation, cut, ceilings, selection, accent, onDragStart } = props
   const walls = useMemo(() => computeWalls(floor), [floor.rooms, floor.ceilingHeight]) // eslint-disable-line react-hooks/exhaustive-deps
   const stairHoles = useMemo(() => (below ? below.furniture.filter((f) => f.type === 'stairs').map((s) => rectCorners(s, s.width, s.depth, s.rotation)) : []), [below])
   const ownStairs = useMemo(() => floor.furniture.filter((f) => f.type === 'stairs').map((s) => rectCorners(s, s.width, s.depth, s.rotation)), [floor.furniture])
 
+  // Stable handlers (reading the latest props) let every mesh stay memoized,
+  // so dragging one chair doesn't re-render the whole house.
+  const latest = useRef(props)
+  latest.current = props
+  const pick = useCallback((sel: Selection, e: ThreeEvent<MouseEvent>, allowInWalk = false) => {
+    const { interactive, onFloorClick, onSelect } = latest.current
+    if (!interactive || e.delta > 6) return false
+    e.stopPropagation()
+    // While walking, a click on a wall shouldn't walk you into the next room.
+    if (onFloorClick && !allowInWalk) return false
+    onSelect(sel, e)
+    return true
+  }, [])
+  const onRoom = useCallback((id: string, e: ThreeEvent<MouseEvent>) => {
+    const { interactive, onFloorClick } = latest.current
+    if (interactive && onFloorClick && e.delta <= 6) {
+      e.stopPropagation()
+      onFloorClick(e.point, e)
+      return
+    }
+    pick({ kind: 'room', id }, e)
+  }, [pick])
+  const onWall = useCallback((id: string, e: ThreeEvent<MouseEvent>) => void pick({ kind: 'wall', id }, e), [pick])
+  const onOpening = useCallback((id: string, e: ThreeEvent<MouseEvent>) => void pick({ kind: 'opening', id }, e), [pick])
+  const onItem = useCallback((id: string, e: ThreeEvent<MouseEvent>) => void pick({ kind: 'furniture', id }, e, true), [pick])
+  const onItemDown = useCallback((item: Furniture, e: ThreeEvent<PointerEvent>) => latest.current.onDragStart?.(item, e), [])
+
   return (
     <group position={[0, elevation, 0]}>
       {floor.rooms.map((room, i) => (
-        <RoomSlab
-          key={room.id}
-          room={room}
-          lift={i * 0.0004}
-          holes={stairHoles}
-          selected={selection?.kind === 'room' && selection.id === room.id}
-          accent={accent}
-          onClick={(e) => {
-            if (!interactive || e.delta > 6) return
-            e.stopPropagation()
-            if (onFloorClick) onFloorClick(e.point, e)
-            else onSelect({ kind: 'room', id: room.id }, e)
-          }}
-        />
+        <RoomSlab key={room.id} room={room} lift={i * 0.0004} holes={stairHoles} selected={selection?.kind === 'room' && selection.id === room.id} accent={accent} onClick={onRoom} />
       ))}
       {ceilings &&
         floor.rooms
           .filter((r) => r.kind !== 'outdoor')
           .map((room) => <Ceiling key={room.id} room={room} height={roomCeiling(room, floor)} holes={ownStairs} />)}
       {walls.map((w) => (
-        <Wall3D
-          key={w.key}
-          wall={w}
-          openings={floor.openings}
+        <Wall3D key={w.key} wall={w} openings={floor.openings} cut={cut} selected={selection?.kind === 'wall' && selection.id === w.key} accent={accent} onClick={onWall} />
+      ))}
+      {floor.openings.map((o) => (
+        <Opening3D
+          key={o.id}
+          o={o}
+          wall={walls.find((x) => isOnWall(o, x))}
           cut={cut}
-          selected={selection?.kind === 'wall' && selection.id === w.key}
+          selected={selection?.kind === 'opening' && selection.id === o.id}
           accent={accent}
-          onClick={(e) => {
-            if (!interactive || e.delta > 6 || onFloorClick) return
-            e.stopPropagation()
-            onSelect({ kind: 'wall', id: w.key }, e)
-          }}
+          onClick={onOpening}
+          hittable={!props.onFloorClick}
         />
       ))}
-      {floor.openings.map((o) => {
-        const w = walls.find((x) => isOnWall(o, x))
-        return (
-          <Opening3D
-            key={o.id}
-            o={o}
-            wall={w}
-            cut={cut}
-            selected={selection?.kind === 'opening' && selection.id === o.id}
-            accent={accent}
-            onClick={(e) => {
-              if (!interactive || e.delta > 6) return
-              e.stopPropagation()
-              onSelect({ kind: 'opening', id: o.id }, e)
-            }}
-          />
-        )
-      })}
       {floor.furniture.map((f) => (
         <Furniture3D
           key={f.id}
@@ -98,12 +94,9 @@ export const Floor3D = memo(function Floor3D(props: FloorSceneProps) {
           elevation={0}
           selected={selection?.kind === 'furniture' && selection.id === f.id}
           accent={accent}
-          onSelect={(e) => {
-            if (!interactive || e.delta > 6) return
-            e.stopPropagation()
-            onSelect({ kind: 'furniture', id: f.id }, e)
-          }}
-          onPointerDown={onDragStart ? (e) => onDragStart(f, e) : undefined}
+          onSelect={onItem}
+          onPointerDown={onItemDown}
+          draggable={!!onDragStart}
         />
       ))}
     </group>
@@ -119,7 +112,7 @@ function shapeFrom(points: Vec2[], holes: Vec2[][]) {
   return shape
 }
 
-function RoomSlab({ room, lift, holes, selected, accent, onClick }: { room: Room; lift: number; holes: Vec2[][]; selected: boolean; accent: string; onClick: (e: ThreeEvent<MouseEvent>) => void }) {
+const RoomSlab = memo(function RoomSlab({ room, lift, holes, selected, accent, onClick }: { room: Room; lift: number; holes: Vec2[][]; selected: boolean; accent: string; onClick: (id: string, e: ThreeEvent<MouseEvent>) => void }) {
   const geo = useMemo(() => {
     const g = new THREE.ExtrudeGeometry(shapeFrom(room.points, holes), { depth: SLAB, bevelEnabled: false })
     g.rotateX(Math.PI / 2)
@@ -136,7 +129,7 @@ function RoomSlab({ room, lift, holes, selected, accent, onClick }: { room: Room
   }, [room.points, holes])
   return (
     <group position={[0, lift, 0]}>
-      <mesh geometry={geo} material={mats} receiveShadow castShadow onClick={onClick} />
+      <mesh geometry={geo} material={mats} receiveShadow castShadow onClick={(e) => onClick(room.id, e)} />
       {selected && (
         <mesh geometry={overlay} position={[0, 0.006, 0]} raycast={() => null}>
           <meshBasicMaterial color={accent} transparent opacity={0.13} side={THREE.DoubleSide} depthWrite={false} />
@@ -144,7 +137,7 @@ function RoomSlab({ room, lift, holes, selected, accent, onClick }: { room: Room
       )}
     </group>
   )
-}
+})
 
 function Ceiling({ room, height, holes }: { room: Room; height: number; holes: Vec2[][] }) {
   const geo = useMemo(() => {
@@ -174,7 +167,7 @@ function wallMats(side: string, top: string) {
   return m
 }
 
-function Wall3D({ wall, openings, cut, selected, accent, onClick }: { wall: Wall; openings: Opening[]; cut: number | null; selected: boolean; accent: string; onClick: (e: ThreeEvent<MouseEvent>) => void }) {
+const Wall3D = memo(function Wall3D({ wall, openings, cut, selected, accent, onClick }: { wall: Wall; openings: Opening[]; cut: number | null; selected: boolean; accent: string; onClick: (key: string, e: ThreeEvent<MouseEvent>) => void }) {
   const d = norm(sub(wall.b, wall.a))
   const n = perp(d)
   const L = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y)
@@ -199,7 +192,7 @@ function Wall3D({ wall, openings, cut, selected, accent, onClick }: { wall: Wall
         return (
           <group key={i}>
             <mesh
-              onClick={onClick}
+              onClick={(e) => onClick(wall.key, e)}
               geometry={GEO.box}
               material={selected ? wallMats(accent, accent) : wallMats(EXTERIOR_COLOR, isTop ? WALL_TOP : EXTERIOR_COLOR)}
               position={[mid.x, (p.z0 + p.z1) / 2, mid.y]}
@@ -232,11 +225,11 @@ function Wall3D({ wall, openings, cut, selected, accent, onClick }: { wall: Wall
       })}
     </group>
   )
-}
+})
 
 const GLASS = { color: '#CFE3EE', opacity: 0.28, rough: 0.05, metal: 0.1 }
 
-function Opening3D({ o, wall, cut, selected, accent, onClick }: { o: Opening; wall?: Wall; cut: number | null; selected: boolean; accent: string; onClick: (e: ThreeEvent<MouseEvent>) => void }) {
+const Opening3D = memo(function Opening3D({ o, wall, cut, selected, accent, onClick, hittable }: { o: Opening; wall?: Wall; cut: number | null; selected: boolean; accent: string; onClick: (id: string, e: ThreeEvent<MouseEvent>) => void; hittable: boolean }) {
   const t = wall?.thickness ?? EXTERIOR_WALL
   const rad = (o.angle * Math.PI) / 180
   const dir = { x: Math.cos(rad), y: Math.sin(rad) }
@@ -297,10 +290,12 @@ function Opening3D({ o, wall, cut, selected, accent, onClick }: { o: Opening; wa
       parts.push(<mesh key={k('knob')} geometry={GEO.sphere} material={material('#C9A86A', { metal: 0.8, rough: 0.3 })} position={[knob.x - dir.x * hingeEnd * 0.035, 0.95, knob.y - dir.y * hingeEnd * 0.035]} scale={[0.055, 0.055, 0.055]} />)
   }
 
-  // Invisible hit box so doors and windows can be clicked in 3D.
-  parts.push(
-    <mesh key={k('hit')} geometry={GEO.box} position={[o.x, bottom + Math.max(0.2, hVis) / 2, o.y]} rotation={[0, rotY, 0]} scale={[w, Math.max(0.2, hVis), t + 0.04]} onClick={onClick} visible={false} />,
-  )
+  // Invisible hit box so doors and windows can be clicked in 3D (but not
+  // while walking, where a click on a doorway should walk through it).
+  if (hittable)
+    parts.push(
+      <mesh key={k('hit')} geometry={GEO.box} position={[o.x, bottom + Math.max(0.2, hVis) / 2, o.y]} rotation={[0, rotY, 0]} scale={[w, Math.max(0.2, hVis), t + 0.04]} onClick={(e) => onClick(o.id, e)} visible={false} />,
+    )
 
   if (selected)
     parts.push(
@@ -311,4 +306,4 @@ function Opening3D({ o, wall, cut, selected, accent, onClick }: { o: Opening; wa
     )
 
   return <group>{parts}</group>
-}
+})

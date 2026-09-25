@@ -37,6 +37,8 @@ export function Scene3D() {
   return (
     <div className="scene3d" ref={wrapRef} data-testid="scene3d">
       <Canvas
+        frameloop="demand"
+        resize={{ debounce: { scroll: 50, resize: 120 } }}
         shadows
         dpr={[1, 2]}
         gl={{ antialias: true, preserveDrawingBuffer: true }}
@@ -308,7 +310,7 @@ function RoomPreview({ points, elevation, height, color }: { points: Vec2[]; ele
 
 /** Remembers the orbit view across walks and view switches. */
 const orbit: { touched: boolean; saved: { pos: THREE.Vector3; target: THREE.Vector3 } | null } = { touched: false, saved: null }
-if (import.meta.env.DEV) Object.assign(window, { __orbit: orbit })
+if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) Object.assign(window, { __orbit: orbit })
 
 /**
  * Orbit camera. Until the user grabs it, it keeps the whole house framed —
@@ -321,6 +323,8 @@ function OrbitRig({ extents, elevation }: { extents: Extents; elevation: number 
   const size = useThree((s) => s.size)
   const goal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null)
   const lastElevation = useRef(elevation)
+  // The canvas renders on demand, so glides have to keep asking for frames.
+  const invalidate = useThree((s) => s.invalidate)
   const aspect = size.width / Math.max(1, size.height)
 
   const framing = () => {
@@ -331,8 +335,10 @@ function OrbitRig({ extents, elevation }: { extents: Extents; elevation: number 
     const c = controls.current
     if (!c) return
     const f = framing()
-    if (animate) goal.current = f
-    else {
+    if (animate) {
+      goal.current = f
+      invalidate()
+    } else {
       goal.current = null
       camera.position.copy(f.pos)
       c.target.copy(f.target)
@@ -398,6 +404,7 @@ function OrbitRig({ extents, elevation }: { extents: Extents; elevation: number 
       const c = controls.current
       if (!c) return
       goal.current = { pos: camera.position.clone().add(new THREE.Vector3(0, dy, 0)), target: c.target.clone().add(new THREE.Vector3(0, dy, 0)) }
+      invalidate()
     }
   }, [elevation]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -405,7 +412,8 @@ function OrbitRig({ extents, elevation }: { extents: Extents; elevation: number 
     const c = controls.current
     const g = goal.current
     if (!c || !g) return
-    const k = 1 - Math.exp(-dt * 7)
+    invalidate()
+    const k = 1 - Math.exp(-Math.min(dt, 0.05) * 7)
     camera.position.lerp(g.pos, k)
     c.target.lerp(g.target, k)
     c.update()
@@ -466,7 +474,7 @@ function framePosition(e: Extents, targetY: number, aspect: number) {
 
 /** First-person walking: drag to look, WASD / arrows to move, click to go. */
 function WalkControls({ elevation }: { elevation: number }) {
-  const { camera, gl } = useThree()
+  const { camera, gl, invalidate } = useThree()
   const st = useRef({ yaw: 0, pitch: -0.05, keys: new Set<string>(), goal: null as THREE.Vector3 | null, dragging: false, lx: 0, ly: 0 })
 
   useEffect(() => {
@@ -569,6 +577,8 @@ function WalkControls({ elevation }: { elevation: number }) {
     }
     camera.position.y += (elevation + EYE - camera.position.y) * Math.min(1, dt * 6)
     camera.rotation.set(s.pitch, s.yaw, 0, 'YXZ')
+    // Walking is interactive enough to keep the render loop running.
+    invalidate()
   })
 
   return <Headlamp />

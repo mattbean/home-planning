@@ -40,11 +40,12 @@ interface Props {
   selected?: boolean
   ghost?: boolean
   accent?: string
-  onSelect?: (e: ThreeEvent<MouseEvent>) => void
-  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
+  onSelect?: (id: string, e: ThreeEvent<MouseEvent>) => void
+  onPointerDown?: (item: Furniture, e: ThreeEvent<PointerEvent>) => void
+  draggable?: boolean
 }
 
-export const Furniture3D = memo(function Furniture3D({ item, height, elevation, selected, ghost, accent = '#E5573F', onSelect, onPointerDown }: Props) {
+export const Furniture3D = memo(function Furniture3D({ item, height, elevation, selected, ghost, accent = '#E5573F', onSelect, onPointerDown, draggable }: Props) {
   const parts = useMemo(
     () => partsFor(item.type, item.width, item.depth, height, item.color ?? '#999'),
     [item.type, item.width, item.depth, height, item.color],
@@ -53,14 +54,14 @@ export const Furniture3D = memo(function Furniture3D({ item, height, elevation, 
     <group
       position={[item.x, elevation, item.y]}
       rotation={[0, (-item.rotation * Math.PI) / 180, 0]}
-      onClick={onSelect}
-      onPointerDown={onPointerDown}
-      onPointerOver={onPointerDown ? (e) => {
+      onClick={onSelect ? (e) => onSelect(item.id, e) : undefined}
+      onPointerDown={draggable && onPointerDown ? (e) => onPointerDown(item, e) : undefined}
+      onPointerOver={draggable ? (e) => {
         e.stopPropagation()
         const el = (e.nativeEvent.target as HTMLElement)
         if (el && !el.style.cursor) el.style.cursor = 'grab'
       } : undefined}
-      onPointerOut={onPointerDown ? (e) => {
+      onPointerOut={draggable ? (e) => {
         const el = (e.nativeEvent.target as HTMLElement)
         if (el && el.style.cursor === 'grab') el.style.cursor = ''
       } : undefined}

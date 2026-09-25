@@ -341,11 +341,12 @@ function OpeningPanel({ o, onClose }: { o: Opening; onClose: () => void }) {
           value={o.type}
           onChange={(t) =>
             updateOpening(o.id, (r) => {
+              // Switching type starts from that type's standard size.
               const d = openingDefaults(t, units)
               r.type = t
+              r.width = d.width
               r.height = d.height
               r.sill = d.sill
-              if (t === 'slider' || r.type === 'slider') r.width = Math.max(r.width, d.width * 0.8)
             })
           }
           options={[
