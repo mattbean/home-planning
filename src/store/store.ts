@@ -5,7 +5,7 @@ import type { Floor, OpeningType, Project, Selection, Tool, Units, ViewMode } fr
 import { defaultCeiling } from '../lib/units'
 import { sampleProject } from './sample'
 import { deletePlan as removeStoredPlan, listPlans, loadInitial, loadPlan, savePlan, setCurrentPlan } from '../lib/storage'
-import { onDiskStatus } from '../lib/disk'
+import { keepVersion, onDiskStatus } from '../lib/disk'
 
 export type Placement =
   | { kind: 'furniture'; type: string }
@@ -57,6 +57,8 @@ interface AppState {
   saveError: string | null
   /** A newer version of the Mac app, ready to install. */
   update: Update | null
+  /** The "Connect to Claude" window is open. */
+  connectOpen: boolean
 }
 
 interface Actions {
@@ -81,6 +83,11 @@ interface Actions {
   openSample: () => void
   duplicatePlan: () => void
   deletePlan: (id: string) => void
+  /**
+   * Shows a change Claude made to a plan's file; undoable when it's the open
+   * plan. `fromConflict`: found while saving the person's own change.
+   */
+  applyExternalPlan: (id: string, project: Project, fromConflict?: boolean) => void
   toastMsg: (text: string, undo?: boolean) => void
   set: (partial: Partial<AppState>) => void
 }
@@ -127,6 +134,7 @@ export const useStore = create<AppState & Actions>((set, get) => ({
   demo: !loaded,
   saveError: null,
   update: null,
+  connectOpen: false,
 
   commit: (recipe) => {
     const prev = get().project
@@ -144,11 +152,13 @@ export const useStore = create<AppState & Actions>((set, get) => ({
     const base = gestureBase
     gestureBase = null
     if (base && base !== get().project) set({ past: [...get().past.slice(-HISTORY), base], future: [] })
+    applyDeferred()
     flushSave()
   },
   cancelGesture: () => {
     if (gestureBase) set({ project: gestureBase })
     gestureBase = null
+    applyDeferred()
     flushSave()
   },
   undo: () => {
@@ -221,9 +231,44 @@ export const useStore = create<AppState & Actions>((set, get) => ({
       set({ ...freshPlanState(p), planId: uid(), fitNonce: get().fitNonce + 1 })
     }
   },
+  applyExternalPlan: (id, project, fromConflict = false) => {
+    // Never in the middle of a drag: it's shown when the drag ends (the newest
+    // version wins), and until then no save may write over it.
+    if (gestureActive()) return void deferred.set(id, { project, fromConflict: fromConflict || !!deferred.get(id)?.fromConflict })
+    const st = get()
+    external = true
+    try {
+      if (id === st.planId) {
+        // What's on screen now becomes the Undo step. Claude's version is
+        // already on disk, so an unsaved change waiting to save is kept in
+        // History instead of written over it.
+        clearTimeout(saveTimer)
+        if (pending) keepVersion(pending.id, pending.project)
+        pending = null
+        const prev = st.project
+        set({ project, past: [...st.past.slice(-HISTORY), prev], future: [], selection: keepSelection(project, st.selection) })
+        fixFloor()
+        // Re-frame when rooms come or go, so a plan being built stays in view.
+        if (roomCount(prev) !== roomCount(project)) get().fit()
+        get().toastMsg(fromConflict ? `Claude changed “${project.name}” at the same moment. Undo brings back yours.` : `Claude updated “${project.name}”`, true)
+      } else if (fromConflict) {
+        // The person moved on to another plan; don't pull them back. Their version is in History.
+        get().toastMsg(`Claude changed “${project.name}” at the same moment as you. Your version is kept in its history.`)
+      } else {
+        flushSave()
+        set({ ...freshPlanState(project), planId: id, fitNonce: st.fitNonce + 1 })
+        setCurrentPlan(id)
+        get().toastMsg(`Claude is working on “${project.name}”`)
+      }
+    } finally {
+      external = false
+    }
+  },
   toastMsg: (text, undo) => set({ toast: { id: Date.now(), text, undo, undoAt: get().past.length } }),
   set: (partial) => set(partial),
 }))
+
+const roomCount = (p: Project) => p.floors.reduce((n, f) => n + f.rooms.length, 0)
 
 function freshPlanState(project: Project) {
   gestureBase = null
@@ -283,13 +328,29 @@ export function liveFloor(recipe: (f: Floor) => void) {
 // ── Autosave ───────────────────────────────────────────────────────────────
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let pending: { id: string; project: Project } | null = null
+/** Claude's versions that arrived during a drag, shown when it ends. */
+const deferred = new Map<string, { project: Project; fromConflict: boolean }>()
+function applyDeferred() {
+  const cur = useStore.getState().planId
+  // The open plan's first, so a switch to another plan comes last.
+  const items = [...deferred].sort(([a], [b]) => Number(b === cur) - Number(a === cur))
+  deferred.clear()
+  for (const [id, { project, fromConflict }] of items) useStore.getState().applyExternalPlan(id, project, fromConflict)
+}
+/** True while showing a change that's already on disk, so it isn't saved back. */
+let external = false
 function flushSave() {
   clearTimeout(saveTimer)
-  if (pending) savePlan(pending.id, pending.project)
+  // A plan Claude changed mid-drag isn't saved over Claude's version; this
+  // step of the drag is kept in History instead.
+  if (pending) {
+    if (deferred.has(pending.id)) keepVersion(pending.id, pending.project)
+    else savePlan(pending.id, pending.project)
+  }
   pending = null
 }
 useStore.subscribe((s, prev) => {
-  if (s.project === prev.project || s.planId !== prev.planId) return
+  if (external || s.project === prev.project || s.planId !== prev.planId) return
   pending = { id: s.planId, project: s.project }
   clearTimeout(saveTimer)
   // Each change is saved right away: quitting the Mac app gives the page no
