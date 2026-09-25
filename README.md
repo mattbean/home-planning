@@ -25,11 +25,12 @@ npm test              # geometry, walls, snapping, openings and unit parsing
 
 ## Mac app
 
-Roomy also runs as a Mac app, built with [Tauri](https://tauri.app): the same UI in a native window using the WebKit that ships with macOS, so the app is about 10 MB. It needs Rust 1.90 or newer (`rustup update stable`) and Xcode.
+Roomy also runs as a Mac app, built with [Tauri](https://tauri.app): the same UI in a native window using the WebKit that ships with macOS, so the app is about 10 MB. It needs Rust 1.90 or newer through rustup (`rustup update stable`) and Xcode. The app scripts put rustup's `~/.cargo/bin` first on `PATH`, so an older Rust from Homebrew doesn't get in the way.
 
 ```bash
 npm run app        # open the app in development, with hot reload
-npm run app:build  # src-tauri/target/release/bundle/macos/Roomy.app and bundle/dmg/Roomy_<version>_aarch64.dmg
+npm run app:build  # a local build: bundle/macos/Roomy.app and bundle/dmg/Roomy_<version>_aarch64.dmg under src-tauri/target/release/
+                   # (without the signed update files; npm run release makes those)
 ```
 
 Each plan is a file in `~/Library/Application Support/com.mattbean.roomy/Plans/`, in the same format as "Save to file". Every change is written right away (a drag when it ends), through a temporary file, so quitting or a crash can't lose the last edit or leave half a plan. Deleted plans move to `Plans/Deleted/`. WebKit's localStorage is only a cache that the files refill on each launch. The folder is named after the app identifier, so don't change the identifier in `src-tauri/tauri.conf.json`. "Save to file" and the image exports open the native save dialog. The build is ad-hoc signed, which is enough to run it on the Mac that built it. Other people can install it from the download page, but macOS asks them to allow it once in System Settings → Privacy & Security; signing with a Developer ID and notarizing with Apple removes that step.
