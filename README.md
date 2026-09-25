@@ -23,7 +23,9 @@ npm run build:single  # dist-single/roomy.html: one file that opens anywhere, ev
 npm test              # geometry, walls, snapping, openings and unit parsing
 ```
 
-It's hosted on [Railway](https://railway.com), which deploys every push to `main`. Railpack detects the Vite app, runs `npm run build` and serves `dist/` with Caddy: `railway.toml` holds the build and health-check settings, and `Caddyfile.template` adds long-lived caching for the hashed files in `dist/assets/`.
+It's live at https://roomy-production-fdc4.up.railway.app, hosted on [Railway](https://railway.com). Every push to `main` deploys once CI passes. Railpack detects the Vite app, runs `npm run build` and serves `dist/` with Caddy, and `Caddyfile.template` adds long-lived caching for the hashed files in `dist/assets/`.
+
+The Railway project is defined in `.railway/railway.ts`. Railway doesn't read that file on deploy, so after you change it run `railway config plan` to preview and `railway config apply` to apply.
 
 ## How it's built
 
