@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeBuildCommand": "npm run build && npm run build:mcp"
   },
   "app": {
     "windows": [
@@ -46,7 +46,12 @@
       "minimumSystemVersion": "13.0",
       "signingIdentity": "-"
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "../dist-mcp/roomy-mcp.mjs": "mcp/roomy-mcp.mjs",
+      "../dist-mcp/resvg.wasm": "mcp/resvg.wasm",
+      "../dist-mcp/Roomy.mcpb": "mcp/Roomy.mcpb"
+    }
   },
   "plugins": {
     "updater": {

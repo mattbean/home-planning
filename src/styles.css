@@ -1726,3 +1726,45 @@ kbd {
     transform: rotate(360deg);
   }
 }
+
+/* ── Connect to Claude ─────────────────────────────────────────────────── */
+.modal.connect {
+  width: min(520px, 100%);
+}
+.modal.connect .lede {
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+.modal.connect section {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.modal.connect h3 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.modal.connect .fine {
+  margin: 0 0 8px;
+}
+.command {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel-2);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 8px 6px 8px 10px;
+}
+.command code {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.connect-status {
+  background: var(--accent-soft);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 0 0 12px;
+}

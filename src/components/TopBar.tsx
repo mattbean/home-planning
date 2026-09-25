@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Laptop, Map as MapIcon, Menu, Moon, Redo2, RefreshCw, Sparkles, Sun, SunMoon, TriangleAlert, Undo2 } from 'lucide-react'
+import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Laptop, Map as MapIcon, MessageSquare, Menu, Moon, Redo2, RefreshCw, Sparkles, Sun, SunMoon, TriangleAlert, Undo2 } from 'lucide-react'
 import type { ViewMode } from '../store/types'
 import { newProject, useStore } from '../store/store'
 import { listPlans, loadPlan, slug, timeAgo, validate } from '../lib/storage'
@@ -212,9 +212,14 @@ function MainMenu({ onClose }: { onClose: () => void }) {
           <Keyboard size={16} /> Keyboard shortcuts
         </button>
         {isTauri() && (
-          <button role="menuitem" onClick={act(() => void checkForUpdates({ quiet: false }))}>
-            <RefreshCw size={16} /> Check for updates…
-          </button>
+          <>
+            <button role="menuitem" onClick={act(() => st.set({ connectOpen: true }))}>
+              <MessageSquare size={16} /> Connect to Claude…
+            </button>
+            <button role="menuitem" onClick={act(() => void checkForUpdates({ quiet: false }))}>
+              <RefreshCw size={16} /> Check for updates…
+            </button>
+          </>
         )}
         {offersMacApp() && (
           <button role="menuitem" onClick={act(() => location.assign('/download'))}>

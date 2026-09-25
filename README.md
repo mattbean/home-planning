@@ -35,6 +35,26 @@ npm run app:build  # a local build: bundle/macos/Roomy.app and bundle/dmg/Roomy_
 
 Each plan is a file in `~/Library/Application Support/com.mattbean.roomy/Plans/`, in the same format as "Save to file". Every change is written right away (a drag when it ends), through a temporary file, so quitting or a crash can't lose the last edit or leave half a plan. Deleted plans move to `Plans/Deleted/`. WebKit's localStorage is only a cache that the files refill on each launch. The folder is named after the app identifier, so don't change the identifier in `src-tauri/tauri.conf.json`. "Save to file" and the image exports open the native save dialog. The build is ad-hoc signed, which is enough to run it on the Mac that built it. Other people can install it from the download page, but macOS asks them to allow it once in System Settings → Privacy & Security; signing with a Developer ID and notarizing with Apple removes that step.
 
+### Use Roomy with Claude
+
+Roomy includes an MCP server, so Claude Desktop and Claude Code can design and edit homes in it. Describe a home ("a 3-bed ranch with an open kitchen and a big deck") and Claude plans the rooms, lays them out, adds doors, windows and furniture, checks the result, looks at a drawing of it, and fixes what it finds. Every change shows up live in Roomy and can be undone there with ⌘Z.
+
+To connect, open the menu in the Mac app → **Connect to Claude…**:
+
+- **Claude Desktop:** click *Install in Claude Desktop*, then *Install* in Claude.
+- **Claude Code:** run the `claude mcp add` command it shows (needs Node.js).
+
+Claude gets these tools: `list_plans`, `get_plan`, `create_plan`, `edit_plan` (a batch of changes, all saved or none), `check_plan`, `render_plan` (a PNG of each floor), `get_catalog`, `get_design_guide`, `plan_history`, `revert_plan` and `show_in_roomy`, plus a `design_home` prompt.
+
+How it works: the server (`mcp/`) is bundled into one file that ships inside the app, in `Roomy.app/Contents/Resources/mcp/`, so it updates along with Roomy. The Claude Desktop extension (`Roomy.mcpb`) is only a small launcher that finds the app and starts that file. The server edits the same plan files the app saves, using Roomy's own geometry code; the app watches the folder and shows each change as one undoable step. Before every write the server keeps the old version in `Plans/History/`, which `revert_plan` restores. Renders use the app's plan drawing, rasterized with resvg (WebAssembly).
+
+```bash
+npm run build:mcp                         # dist-mcp/: roomy-mcp.mjs, resvg.wasm, Roomy.mcpb
+npm test                                  # includes the MCP tools, end to end over an in-memory client
+npm run build:mcp && npx tsx mcp/eval.ts  # has a headless Claude design 10 homes from one sentence each,
+                                          # then checks and renders them (EVAL_OUT sets the folder)
+```
+
 ### Releasing
 
 ```bash
@@ -69,5 +89,6 @@ src/
   components/
     plan/      2D editor: SVG canvas, furniture symbols, empty state
     three/     3D: floors, walls, openings, furniture, walk controls
-src-tauri/     the Mac app: window, plan files on disk, native save dialog, icons
+mcp/           the MCP server Claude uses: plan edits, furnishing, checks, renders, design guide
+src-tauri/     the Mac app: window, plan files on disk and the folder watcher, save dialogs, icons
 ```

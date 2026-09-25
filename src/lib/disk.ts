@@ -48,7 +48,13 @@ function enqueue(task: () => Promise<unknown>) {
 /** Resolves once every write so far has reached disk (or failed). */
 export const flushDisk = () => queue
 
-const saveToDisk = (id: string, p: Project, updated: number) => enqueue(() => invoke('save_plan', { id, json: JSON.stringify(p), updated }))
+// The time of each plan's latest save from this app, so the folder watcher
+// can tell Roomy's own writes from Claude's.
+const ownWrites = new Map<string, number>()
+const saveToDisk = (id: string, p: Project, updated: number) => {
+  ownWrites.set(id, updated)
+  enqueue(() => invoke('save_plan', { id, json: JSON.stringify(p), updated }))
+}
 
 /** Loads the plan files into the cache and sends every later change to disk. Must run before the store loads. */
 export async function loadPlansFromDisk() {
@@ -85,4 +91,48 @@ export async function loadPlansFromDisk() {
     save: saveToDisk,
     remove: (id) => enqueue(() => invoke('delete_plan', { id })),
   })
+}
+
+interface Watchers {
+  /** A plan changed on disk from outside Roomy (Claude, through the MCP server). */
+  changed(id: string, project: Project): void
+  /** Claude asked to show a plan. */
+  open(id: string): void
+}
+
+/** Reads one plan file into the cache if it's newer than the cached copy. */
+async function refresh(id: string): Promise<Project | null> {
+  const f = await invoke<StoredPlan | null>('read_plan', { id })
+  if (!f || ownWrites.get(id) === f.updated) return null
+  const cached = listPlans().find((m) => m.id === id)
+  if (cached && cached.updated >= f.updated) return null
+  let project: Project | null = null
+  try {
+    project = validate(JSON.parse(f.json))
+  } catch {
+    // A plan being written by hand; the next change will read it whole.
+  }
+  if (project) writeLocalPlan(id, project, f.updated)
+  return project
+}
+
+/** Follows changes Claude makes to the plan files while Roomy is open. */
+export async function watchDisk(on: Watchers) {
+  if (!isTauri()) return
+  const { listen } = await import('@tauri-apps/api/event')
+  await listen<string[]>('plans-changed', async (e) => {
+    for (const id of e.payload) {
+      const project = await refresh(id).catch(() => null)
+      if (project) on.changed(id, project)
+    }
+  })
+  const openRequested = async () => {
+    const id = await invoke<string | null>('take_open_request')
+    if (!id) return
+    await refresh(id).catch(() => null)
+    on.open(id)
+  }
+  await listen('open-requested', openRequested)
+  // A request made while Roomy was closed.
+  await openRequested()
 }

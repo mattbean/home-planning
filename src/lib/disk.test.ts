@@ -117,6 +117,31 @@ describe('Mac app storage', () => {
     expect(nameOnDisk('fromDisk')).toBe('Step 19')
   })
 
+  it("shows Claude's change to the open plan as one undoable step, without saving it back", async () => {
+    const st = useStore.getState()
+    const before = st.project
+    const saves = calls.length
+    const changed = { ...before, name: 'Changed by Claude' }
+    st.applyExternalPlan(st.planId, changed)
+    await idle()
+    expect(useStore.getState().project.name).toBe('Changed by Claude')
+    expect(calls.slice(saves).filter((c) => c.startsWith('save_plan'))).toEqual([])
+    expect(useStore.getState().toast?.text).toMatch(/Claude updated/)
+    // Undo brings back what the person had, and that is saved.
+    useStore.getState().undo()
+    await idle()
+    expect(useStore.getState().project).toBe(before)
+    expect(nameOnDisk(useStore.getState().planId)).toBe(before.name)
+  })
+
+  it("switches to a plan Claude changes while another is open", async () => {
+    const other = plan('Claude’s new plan')
+    storage.writeLocalPlan('newOne', other, Date.now())
+    useStore.getState().applyExternalPlan('newOne', other)
+    expect(useStore.getState().planId).toBe('newOne')
+    expect(useStore.getState().project.name).toBe('Claude’s new plan')
+  })
+
   it('moves deleted plans off the list on disk', async () => {
     useStore.getState().deletePlan('fromCache')
     await idle()

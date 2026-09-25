@@ -1,7 +1,7 @@
 {
   "name": "home-planning",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "engines": {
     "node": "22.x"
@@ -13,16 +13,19 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.mcp.json",
     "build:single": "tsc --noEmit && vite build --config vite.single.config.ts && node scripts/single-file.mjs",
     "app": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri dev",
     "app:build": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri build --config src-tauri/tauri.local.conf.json",
-    "release": "node scripts/release.ts"
+    "release": "node scripts/release.ts",
+    "build:mcp": "vite build --config vite.mcp.config.ts && node scripts/build-mcpb.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",
+    "@modelcontextprotocol/sdk": "^1.30.1",
     "@react-three/drei": "^10.7.8",
     "@react-three/fiber": "^9.8.1",
+    "@resvg/resvg-wasm": "^2.6.2",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-dialog": "^2.7.3",
     "@tauri-apps/plugin-fs": "^2.5.2",
@@ -35,6 +38,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "three": "^0.186.1",
+    "zod": "^4.6.5",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

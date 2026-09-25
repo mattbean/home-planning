@@ -6,6 +6,7 @@ import { Sidebar } from './components/Sidebar'
 import { Inspector, duplicateSelection, removeSelection } from './components/Inspector'
 import { PlanView } from './components/plan/PlanView'
 import { DemoBanner, PlanTools, Shortcuts, Toast } from './components/Overlays'
+import { ConnectClaude } from './components/ConnectClaude'
 import { planApi, overElement } from './components/plan/planApi'
 import { view3dApi } from './components/three/view3dApi'
 import { commitFloor, gestureActive, getFloor, uid } from './store/store'
@@ -57,6 +58,7 @@ export default function App() {
       <PlacementGhost />
       <Toast />
       <Shortcuts />
+      <ConnectClaude />
     </div>
   )
 }

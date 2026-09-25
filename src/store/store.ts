@@ -57,6 +57,8 @@ interface AppState {
   saveError: string | null
   /** A newer version of the Mac app, ready to install. */
   update: Update | null
+  /** The "Connect to Claude" window is open. */
+  connectOpen: boolean
 }
 
 interface Actions {
@@ -81,6 +83,8 @@ interface Actions {
   openSample: () => void
   duplicatePlan: () => void
   deletePlan: (id: string) => void
+  /** Shows a change Claude made to a plan's file; undoable when it's the open plan. */
+  applyExternalPlan: (id: string, project: Project) => void
   toastMsg: (text: string, undo?: boolean) => void
   set: (partial: Partial<AppState>) => void
 }
@@ -127,6 +131,7 @@ export const useStore = create<AppState & Actions>((set, get) => ({
   demo: !loaded,
   saveError: null,
   update: null,
+  connectOpen: false,
 
   commit: (recipe) => {
     const prev = get().project
@@ -221,9 +226,34 @@ export const useStore = create<AppState & Actions>((set, get) => ({
       set({ ...freshPlanState(p), planId: uid(), fitNonce: get().fitNonce + 1 })
     }
   },
+  applyExternalPlan: (id, project) => {
+    // Never in the middle of a drag: wait for it to end.
+    if (gestureActive()) return void setTimeout(() => get().applyExternalPlan(id, project), 150)
+    const st = get()
+    external = true
+    try {
+      if (id === st.planId) {
+        const prev = st.project
+        set({ project, past: [...st.past.slice(-HISTORY), prev], future: [], selection: keepSelection(project, st.selection) })
+        fixFloor()
+        // Re-frame when rooms come or go, so a plan being built stays in view.
+        if (roomCount(prev) !== roomCount(project)) get().fit()
+        get().toastMsg(`Claude updated “${project.name}”`, true)
+      } else {
+        flushSave()
+        set({ ...freshPlanState(project), planId: id, fitNonce: st.fitNonce + 1 })
+        setCurrentPlan(id)
+        get().toastMsg(`Claude is working on “${project.name}”`)
+      }
+    } finally {
+      external = false
+    }
+  },
   toastMsg: (text, undo) => set({ toast: { id: Date.now(), text, undo, undoAt: get().past.length } }),
   set: (partial) => set(partial),
 }))
+
+const roomCount = (p: Project) => p.floors.reduce((n, f) => n + f.rooms.length, 0)
 
 function freshPlanState(project: Project) {
   gestureBase = null
@@ -283,13 +313,15 @@ export function liveFloor(recipe: (f: Floor) => void) {
 // ── Autosave ───────────────────────────────────────────────────────────────
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let pending: { id: string; project: Project } | null = null
+/** True while showing a change that's already on disk, so it isn't saved back. */
+let external = false
 function flushSave() {
   clearTimeout(saveTimer)
   if (pending) savePlan(pending.id, pending.project)
   pending = null
 }
 useStore.subscribe((s, prev) => {
-  if (s.project === prev.project || s.planId !== prev.planId) return
+  if (external || s.project === prev.project || s.planId !== prev.planId) return
   pending = { id: s.planId, project: s.project }
   clearTimeout(saveTimer)
   // Each change is saved right away: quitting the Mac app gives the page no

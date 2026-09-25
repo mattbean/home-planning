@@ -84,6 +84,77 @@ pub fn delete(dir: &Path, id: &str) -> Result<(), String> {
     fs::rename(&path, deleted.join(format!("{id}-{stamp}.json"))).map_err(|e| format!("Couldn't delete {}: {e}", path.display()))
 }
 
+/// One plan's file, or None if there's no such plan.
+pub fn load_one(dir: &Path, id: &str) -> Result<Option<StoredPlan>, String> {
+    let path = plan_file(dir, id)?;
+    let Ok(meta) = fs::metadata(&path) else { return Ok(None) };
+    let json = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let updated = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+    Ok(Some(StoredPlan { id: id.to_owned(), json, updated }))
+}
+
+/// A request from the MCP server to show a plan (Plans/.open), if one was
+/// made in the last five minutes. Reading it removes it.
+pub fn take_request(dir: &Path) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Request {
+        id: String,
+        at: u64,
+    }
+    let path = dir.join(".open");
+    let text = fs::read_to_string(&path).ok()?;
+    let _ = fs::remove_file(&path);
+    let Request { id, at } = serde_json::from_str(&text).ok()?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    (now.saturating_sub(at) < 5 * 60 * 1000 && plan_file(dir, &id).is_ok()).then_some(id)
+}
+
+/// Watches the plans folder, so plans Claude edits through the MCP server show
+/// up live. The UI hears "plans-changed" (plan ids) and "open-requested".
+pub fn watch(app: &AppHandle) -> Result<(), String> {
+    use notify::{RecursiveMode, Watcher};
+    use tauri::Emitter;
+    let dir = plans_dir(app)?;
+    let (tx, rx) = std::sync::mpsc::channel::<notify::Event>();
+    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        if let Ok(event) = res {
+            let _ = tx.send(event);
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    watcher.watch(&dir, RecursiveMode::NonRecursive).map_err(|e| e.to_string())?;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _keep_alive = watcher;
+        let collect = |event: notify::Event, ids: &mut std::collections::BTreeSet<String>, open: &mut bool| {
+            for path in event.paths {
+                match path.file_name().and_then(|n| n.to_str()) {
+                    Some(".open") => *open = true,
+                    Some(name) if name.ends_with(".json") => {
+                        ids.insert(name.trim_end_matches(".json").to_owned());
+                    }
+                    _ => {}
+                }
+            }
+        };
+        while let Ok(first) = rx.recv() {
+            // A save touches the file a few times; wait for it to settle.
+            let (mut ids, mut open) = (std::collections::BTreeSet::new(), false);
+            collect(first, &mut ids, &mut open);
+            while let Ok(event) = rx.recv_timeout(Duration::from_millis(120)) {
+                collect(event, &mut ids, &mut open);
+            }
+            if !ids.is_empty() {
+                let _ = app.emit("plans-changed", ids.into_iter().collect::<Vec<_>>());
+            }
+            if open {
+                let _ = app.emit("open-requested", ());
+            }
+        }
+    });
+    Ok(())
+}
+
 // Commands without `async` run one at a time on the main thread, so saves
 // are written in the order the UI made them.
 
@@ -100,6 +171,16 @@ pub fn save_plan(app: AppHandle, id: String, json: String, updated: u64) -> Resu
 #[tauri::command]
 pub fn delete_plan(app: AppHandle, id: String) -> Result<(), String> {
     delete(&plans_dir(&app)?, &id)
+}
+
+#[tauri::command]
+pub fn read_plan(app: AppHandle, id: String) -> Result<Option<StoredPlan>, String> {
+    load_one(&plans_dir(&app)?, &id)
+}
+
+#[tauri::command]
+pub fn take_open_request(app: AppHandle) -> Result<Option<String>, String> {
+    Ok(take_request(&plans_dir(&app)?))
 }
 
 #[cfg(test)]
@@ -143,6 +224,19 @@ mod tests {
         save(&dir, "kept", "{}", 0).unwrap();
         let ids: Vec<_> = load_all(&dir).unwrap().into_iter().map(|p| p.id).collect();
         assert_eq!(ids, ["kept"]);
+    }
+
+    #[test]
+    fn takes_a_recent_open_request_once() {
+        let dir = temp_dir("open");
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
+        fs::write(dir.join(".open"), format!(r#"{{"id":"ab12cd34","at":{now}}}"#)).unwrap();
+        assert_eq!(take_request(&dir).as_deref(), Some("ab12cd34"));
+        assert_eq!(take_request(&dir), None);
+        fs::write(dir.join(".open"), r#"{"id":"ab12cd34","at":1000}"#).unwrap();
+        assert_eq!(take_request(&dir), None, "an old request is ignored");
+        fs::write(dir.join(".open"), format!(r#"{{"id":"../x","at":{now}}}"#)).unwrap();
+        assert_eq!(take_request(&dir), None, "a bad id is ignored");
     }
 
     #[test]
