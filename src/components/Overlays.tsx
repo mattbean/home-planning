@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { MousePointer2, PenLine, Minus, Plus, Scan, X } from 'lucide-react'
-import { useStore } from '../store/store'
+import { MousePointer2, PenLine, Minus, Plus, Scan, Sparkles, X } from 'lucide-react'
+import { newProject, useStore } from '../store/store'
 import { FT } from '../lib/units'
 
 export function Toast() {
@@ -129,5 +129,24 @@ function ScaleBar({ zoom, onClick }: { zoom: number; onClick: () => void }) {
         {n} {units === 'imperial' ? 'ft' : 'm'}
       </span>
     </button>
+  )
+}
+
+/** Shown over the untouched sample home: explore it, then start your own. */
+export function DemoBanner() {
+  const show = useStore((s) => s.demo && s.past.length === 0)
+  if (!show) return null
+  const st = useStore.getState()
+  return (
+    <div className="demo-banner" role="status">
+      <Sparkles size={16} />
+      <span>You're exploring a sample home. Poke around — then make your own.</span>
+      <button className="btn primary small" onClick={() => st.replaceProject(newProject(st.project.units))}>
+        Start my own home
+      </button>
+      <button className="icon-btn tiny" onClick={() => st.set({ demo: false })} aria-label="Dismiss">
+        <X size={14} />
+      </button>
+    </div>
   )
 }

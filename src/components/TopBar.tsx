@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Map as MapIcon, Menu, Moon, Redo2, Sparkles, Sun, SunMoon, Undo2 } from 'lucide-react'
 import type { ViewMode } from '../store/types'
 import { newProject, useStore } from '../store/store'
-import { sampleProject } from '../store/sample'
 import { listPlans, loadPlan, slug, timeAgo, validate } from '../lib/storage'
 import { saveFile } from '../lib/host'
 import { area } from '../lib/geometry'
@@ -107,7 +106,7 @@ function MainMenu({ onClose }: { onClose: () => void }) {
         <button role="menuitem" onClick={act(() => st.duplicatePlan())}>
           <Copy size={16} /> Duplicate this plan
         </button>
-        <button role="menuitem" onClick={act(() => st.replaceProject(sampleProject(), 'Opened the sample home — make it yours'))}>
+        <button role="menuitem" onClick={act(() => st.openSample())}>
           <Sparkles size={16} /> Open sample home
         </button>
         <button role="menuitem" onClick={() => fileRef.current?.click()}>

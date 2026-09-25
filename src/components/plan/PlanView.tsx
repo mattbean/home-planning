@@ -862,7 +862,7 @@ export function PlanView() {
 
           {belowStairs.map((s) => (
             <g key={`gs-${s.id}`} transform={`translate(${s.x} ${s.y}) rotate(${s.rotation})`} pointerEvents="none" opacity={0.8}>
-              <FurnitureSymbol type="stairs" w={s.width} d={s.depth} color="#999" h={furnitureHeight(s, below!)} ghost />
+              <FurnitureSymbol type="stairs" w={s.width} d={s.depth} color="#999" h={furnitureHeight(s, below!)} ghost down />
             </g>
           ))}
 

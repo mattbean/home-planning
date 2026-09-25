@@ -3,7 +3,7 @@ import { catalogItem } from '../lib/catalog'
 import { rectPoints } from '../lib/geometry'
 import { kindInfo } from '../lib/rooms'
 import { FT, IN } from '../lib/units'
-import { uid } from './store'
+import { uid } from '../lib/factory'
 
 const f = (n: number) => n * FT
 /** Half an exterior wall, in feet, so items sit flush against walls. */

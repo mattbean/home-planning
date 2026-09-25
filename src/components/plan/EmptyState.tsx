@@ -1,6 +1,5 @@
 import { PenLine, Sparkles } from 'lucide-react'
 import { useStore } from '../../store/store'
-import { sampleProject } from '../../store/sample'
 
 export function EmptyState() {
   const st = useStore.getState()
@@ -23,7 +22,7 @@ export function EmptyState() {
           <button className="btn primary" onClick={() => st.setTool('room')}>
             <PenLine size={16} /> Draw a room
           </button>
-          <button className="btn" onClick={() => st.replaceProject({ ...sampleProject() }, 'Opened the sample home — make it yours')}>
+          <button className="btn" onClick={() => st.openSample()}>
             <Sparkles size={16} /> Explore a sample home
           </button>
         </div>

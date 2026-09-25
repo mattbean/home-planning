@@ -5,7 +5,7 @@ import { TopBar } from './components/TopBar'
 import { Sidebar } from './components/Sidebar'
 import { Inspector, duplicateSelection, removeSelection } from './components/Inspector'
 import { PlanView } from './components/plan/PlanView'
-import { PlanTools, Shortcuts, Toast } from './components/Overlays'
+import { DemoBanner, PlanTools, Shortcuts, Toast } from './components/Overlays'
 import { planApi, overElement } from './components/plan/planApi'
 import { view3dApi } from './components/three/view3dApi'
 import { commitFloor, getFloor, uid } from './store/store'
@@ -50,6 +50,7 @@ export default function App() {
             </Suspense>
           </div>
         )}
+        <DemoBanner />
       </main>
       <Inspector />
       <PlacementGhost />

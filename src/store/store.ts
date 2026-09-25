@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { produce } from 'immer'
 import type { Floor, OpeningType, Project, Selection, Tool, Units, ViewMode } from './types'
 import { defaultCeiling } from '../lib/units'
+import { sampleProject } from './sample'
 import { deletePlan as removeStoredPlan, listPlans, loadInitial, loadPlan, savePlan, setCurrentPlan } from '../lib/storage'
 
 export type Placement =
@@ -45,6 +46,8 @@ interface AppState {
   toast: { id: number; text: string; undo?: boolean } | null
   shortcutsOpen: boolean
   hoverId: string | null
+  /** The open plan is the untouched sample home (shows a "start your own" banner). */
+  demo: boolean
 }
 
 interface Actions {
@@ -66,6 +69,7 @@ interface Actions {
   /** Opens a project as a brand-new plan (the current one stays saved). */
   replaceProject: (p: Project, message?: string) => void
   openPlan: (id: string) => void
+  openSample: () => void
   duplicatePlan: () => void
   deletePlan: (id: string) => void
   toastMsg: (text: string, undo?: boolean) => void
@@ -84,7 +88,8 @@ export function newProject(units: Units = 'imperial'): Project {
 }
 
 const loaded = loadInitial()
-const initial = loaded?.project ?? newProject()
+// First visit: open the furnished sample so people see what's possible.
+const initial = loaded?.project ?? sampleProject()
 const initialId = loaded?.id ?? uid()
 
 let gestureBase: Project | null = null
@@ -108,6 +113,7 @@ export const useStore = create<AppState & Actions>((set, get) => ({
   toast: null,
   shortcutsOpen: false,
   hoverId: null,
+  demo: !loaded,
 
   commit: (recipe) => {
     const prev = get().project
@@ -161,6 +167,10 @@ export const useStore = create<AppState & Actions>((set, get) => ({
     savePlan(get().planId, project)
     if (message) get().toastMsg(message)
   },
+  openSample: () => {
+    get().replaceProject(sampleProject())
+    set({ demo: true })
+  },
   openPlan: (id) => {
     const project = loadPlan(id)
     if (!project) return get().toastMsg("Couldn't open that plan")
@@ -191,7 +201,7 @@ export const useStore = create<AppState & Actions>((set, get) => ({
 }))
 
 function freshPlanState(project: Project) {
-  return { project, floorId: project.floors[0].id, selection: null, past: [], future: [], walk: false, placing: null, tool: 'select' as const }
+  return { project, floorId: project.floors[0].id, selection: null, past: [], future: [], walk: false, placing: null, tool: 'select' as const, demo: false }
 }
 
 /** "Maple House" → "Maple House (option 2)" → "Maple House (option 3)". */

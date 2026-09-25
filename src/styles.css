@@ -1628,3 +1628,44 @@ kbd {
   padding: 5px 9px;
   border-radius: 7px;
 }
+
+/* ── Sample-home banner ─────────────────────────────────────────────────── */
+.demo-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 7px 7px 14px;
+  background: var(--panel);
+  border-radius: 14px;
+  box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
+  color: var(--text);
+  white-space: nowrap;
+  animation: fadeup 0.35s ease-out;
+  max-width: calc(100% - 32px);
+}
+.demo-banner > svg {
+  color: var(--accent);
+  flex: none;
+}
+.demo-banner span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.btn.small {
+  padding: 7px 12px;
+  font-size: 12.5px;
+}
+@media (max-width: 760px) {
+  .demo-banner span {
+    white-space: normal;
+    font-size: 12px;
+  }
+  .demo-banner {
+    bottom: 12px;
+  }
+}

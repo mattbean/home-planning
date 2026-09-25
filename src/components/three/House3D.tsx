@@ -67,6 +67,9 @@ export const Floor3D = memo(function Floor3D(props: FloorSceneProps) {
       {floor.rooms.map((room, i) => (
         <RoomSlab key={room.id} room={room} lift={i * 0.0004} holes={stairHoles} selected={selection?.kind === 'room' && selection.id === room.id} accent={accent} onClick={onRoom} />
       ))}
+      {below?.furniture
+        .filter((f) => f.type === 'stairs' && floor.rooms.some((r) => rectCorners(f, f.width, f.depth, f.rotation).every((p) => pointInPolygon(p, r.points))))
+        .map((f) => <StairRailing key={f.id} stair={f} cut={cut} />)}
       {ceilings &&
         floor.rooms
           .filter((r) => r.kind !== 'outdoor')
@@ -306,4 +309,38 @@ const Opening3D = memo(function Opening3D({ o, wall, cut, selected, accent, onCl
     )
 
   return <group>{parts}</group>
+})
+
+/**
+ * A glass-and-oak guard around a stair opening on the floor above, leaving the
+ * top of the flight open to step off.
+ */
+const StairRailing = memo(function StairRailing({ stair, cut }: { stair: Furniture; cut: number | null }) {
+  const h = cut == null ? 0.95 : Math.min(0.95, cut)
+  const { width: w, depth: d } = stair
+  const rot = (-stair.rotation * Math.PI) / 180
+  const wood = material('#A67D58', { rough: 0.6 })
+  const glass = material('#CFE3EE', { opacity: 0.22, rough: 0.05, metal: 0.1 })
+  // Local segments: both sides and the far (bottom-of-flight) end.
+  const segs: [number, number, number, number][] = [
+    [-w / 2, -d / 2, -w / 2, d / 2],
+    [w / 2, -d / 2, w / 2, d / 2],
+    [-w / 2, d / 2, w / 2, d / 2],
+  ]
+  return (
+    <group position={[stair.x, 0, stair.y]} rotation={[0, rot, 0]}>
+      {segs.map(([x1, z1, x2, z2], i) => {
+        const len = Math.hypot(x2 - x1, z2 - z1)
+        const cx = (x1 + x2) / 2
+        const cz = (z1 + z2) / 2
+        const ry = -Math.atan2(z2 - z1, x2 - x1)
+        return (
+          <group key={i} position={[cx, 0, cz]} rotation={[0, ry, 0]}>
+            <mesh geometry={GEO.box} material={glass} position={[0, h / 2, 0]} scale={[len, h - 0.06, 0.012]} raycast={() => null} />
+            <mesh geometry={GEO.box} material={wood} position={[0, h - 0.025, 0]} scale={[len + 0.05, 0.05, 0.06]} castShadow raycast={() => null} />
+          </group>
+        )
+      })}
+    </group>
+  )
 })

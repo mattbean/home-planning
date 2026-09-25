@@ -12,13 +12,15 @@ interface SymbolProps {
   /** Stair height, to draw the right number of treads. */
   h?: number
   ghost?: boolean
+  /** Stairs seen from the floor above: the arrow reads "DN". */
+  down?: boolean
 }
 
 /**
  * Top-down drawing of a furniture item in its local frame: x across the width,
  * y from the back (-d/2) to the front (+d/2). Units are meters.
  */
-export function FurnitureSymbol({ type, w, d, color, h = 3, ghost }: SymbolProps) {
+export function FurnitureSymbol({ type, w, d, color, h = 3, ghost, down }: SymbolProps) {
   const model = catalogItem(type)?.model ?? 'box'
   const fill = ghost ? 'rgba(128,128,136,0.10)' : mix(color, '#ffffff', 0.45)
   const soft = ghost ? 'rgba(128,128,136,0.10)' : mix(color, '#ffffff', 0.7)
@@ -342,11 +344,23 @@ export function FurnitureSymbol({ type, w, d, color, h = 3, ghost }: SymbolProps
           {Array.from({ length: n - 1 }, (_, i) => (
             <line key={i} x1={x0} x2={w / 2} y1={y0 + run * (i + 1)} y2={y0 + run * (i + 1)} {...thin} strokeOpacity={0.7} />
           ))}
-          <path d={`M0,${d / 2 - 0.12} V${tip}`} {...line} />
-          <path d={`M${-0.1},${tip + 0.14} L0,${tip} L0.1,${tip + 0.14}`} {...line} strokeLinejoin="round" />
-          <text x={0.07} y={d / 2 - 0.2} fontSize={0.16} fontWeight={700} fill={stroke} style={{ userSelect: 'none' }} transform={`rotate(-90 0.07 ${d / 2 - 0.2})`}>
-            UP
-          </text>
+          {down ? (
+            <>
+              <path d={`M0,${y0 + 0.12} V${d / 2 - 0.08}`} {...line} />
+              <path d={`M${-0.1},${d / 2 - 0.22} L0,${d / 2 - 0.08} L0.1,${d / 2 - 0.22}`} {...line} strokeLinejoin="round" />
+              <text x={0.07} y={y0 + 0.5} fontSize={0.16} fontWeight={700} fill={stroke} style={{ userSelect: 'none' }} transform={`rotate(-90 0.07 ${y0 + 0.5})`}>
+                DN
+              </text>
+            </>
+          ) : (
+            <>
+              <path d={`M0,${d / 2 - 0.12} V${tip}`} {...line} />
+              <path d={`M${-0.1},${tip + 0.14} L0,${tip} L0.1,${tip + 0.14}`} {...line} strokeLinejoin="round" />
+              <text x={0.07} y={d / 2 - 0.2} fontSize={0.16} fontWeight={700} fill={stroke} style={{ userSelect: 'none' }} transform={`rotate(-90 0.07 ${d / 2 - 0.2})`}>
+                UP
+              </text>
+            </>
+          )}
         </>
       )
       break
