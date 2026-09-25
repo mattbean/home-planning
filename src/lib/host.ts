@@ -1,8 +1,10 @@
 /**
- * Optional integration with a hosting shell that exposes `window.claude.use`
- * (e.g. when the app is published as a claude.ai artifact). Everything here
- * degrades to plain browser behaviour when no host is present.
+ * Optional integration with the shell the app runs in: the Roomy Mac app
+ * (Tauri), or a host that exposes `window.claude.use` (e.g. when the app is
+ * published as a claude.ai artifact). Everything here degrades to plain
+ * browser behaviour when neither is present.
  */
+import { isTauri } from '@tauri-apps/api/core'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Host = { use(name: string): Promise<any> }
@@ -24,6 +26,7 @@ async function use(name: string): Promise<any> {
 
 /** Offers a file to the viewer. Resolves false only when saving failed outright. */
 export async function saveFile(filename: string, data: Blob): Promise<'saved' | 'declined' | 'failed'> {
+  if (isTauri()) return saveInApp(filename, data)
   const downloads = await use('downloads')
   if (downloads) {
     try {
@@ -44,6 +47,22 @@ export async function saveFile(filename: string, data: Blob): Promise<'saved' | 
     setTimeout(() => URL.revokeObjectURL(url), 2000)
     return 'saved'
   } catch {
+    return 'failed'
+  }
+}
+
+/** The Mac app has no downloads, so it asks where to save with the native dialog. */
+async function saveInApp(filename: string, data: Blob): Promise<'saved' | 'declined' | 'failed'> {
+  try {
+    const [{ save }, { writeFile }] = await Promise.all([import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs')])
+    const ext = filename.split('.').pop() ?? ''
+    // The dialog grants write access to just the file picked here.
+    const path = await save({ defaultPath: filename, filters: [{ name: ext === 'png' ? 'PNG image' : 'Roomy plan', extensions: [ext] }] })
+    if (!path) return 'declined'
+    await writeFile(path, new Uint8Array(await data.arrayBuffer()))
+    return 'saved'
+  } catch (e) {
+    console.error(e)
     return 'failed'
   }
 }
