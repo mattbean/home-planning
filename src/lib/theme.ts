@@ -15,21 +15,38 @@ function readPref(): ThemePref {
 let pref: ThemePref = readPref()
 const listeners = new Set<() => void>()
 const mq = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+const root = typeof document !== 'undefined' ? document.documentElement : null
+// A hosting shell may stamp its own theme on the root element; "system"
+// then means following the host.
+let hostTheme: string | undefined = root?.dataset.theme
+let written: string | undefined = hostTheme
 
 function resolved(): 'light' | 'dark' {
-  if (pref === 'system') return mq?.matches ? 'dark' : 'light'
-  return pref
+  if (pref !== 'system') return pref
+  if (hostTheme === 'light' || hostTheme === 'dark') return hostTheme
+  return mq?.matches ? 'dark' : 'light'
 }
 
 function apply() {
-  if (typeof document === 'undefined') return
-  const root = document.documentElement
-  if (pref === 'system') delete root.dataset.theme
-  else root.dataset.theme = pref
+  if (!root) return
+  const want = pref === 'system' ? hostTheme : pref
+  written = want
+  if (root.dataset.theme !== want) {
+    if (want) root.dataset.theme = want
+    else delete root.dataset.theme
+  }
   listeners.forEach((l) => l())
 }
 
 mq?.addEventListener('change', () => listeners.forEach((l) => l()))
+if (root && typeof MutationObserver !== 'undefined')
+  new MutationObserver(() => {
+    // Observer callbacks arrive later; ignore the values we wrote ourselves.
+    if (root.dataset.theme === written) return
+    hostTheme = root.dataset.theme
+    if (pref !== 'system') apply()
+    else listeners.forEach((l) => l())
+  }).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
 apply()
 
 export function setThemePref(p: ThemePref) {

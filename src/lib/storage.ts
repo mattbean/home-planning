@@ -12,24 +12,29 @@ export interface PlanMeta {
   updated: number
 }
 
+// If the browser refuses storage (private mode, blocked site data), keep
+// plans in memory for this visit so nothing breaks.
+const memory = new Map<string, string>()
+
 function read<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = localStorage.getItem(key) ?? memory.get(key) ?? null
     return raw ? (JSON.parse(raw) as T) : null
   } catch {
-    return null
+    const raw = memory.get(key)
+    return raw ? (JSON.parse(raw) as T) : null
   }
 }
 
 function write(key: string, value: unknown) {
+  const raw = JSON.stringify(value)
   try {
-    localStorage.setItem(key, JSON.stringify(value))
-    return true
+    localStorage.setItem(key, raw)
+    memory.delete(key)
   } catch {
-    // Storage can be unavailable (private mode, blocked site data). The app
-    // keeps working; the plan just won't survive a reload.
-    return false
+    memory.set(key, raw)
   }
+  return true
 }
 
 export function listPlans(): PlanMeta[] {
@@ -42,11 +47,16 @@ export function loadPlan(id: string): Project | null {
 }
 
 export function savePlan(id: string, p: Project) {
-  if (!write(planKey(id), p)) return
-  const idx = listPlans().filter((m) => m.id !== id)
-  idx.push({ id, name: p.name, updated: Date.now() })
-  write(INDEX, idx)
+  const updated = Date.now()
+  writeLocalPlan(id, p, updated)
   write(CURRENT, id)
+}
+
+export function writeLocalPlan(id: string, p: Project, updated: number) {
+  write(planKey(id), p)
+  const idx = listPlans().filter((m) => m.id !== id)
+  idx.push({ id, name: p.name, updated })
+  write(INDEX, idx)
 }
 
 export function setCurrentPlan(id: string) {
@@ -54,6 +64,7 @@ export function setCurrentPlan(id: string) {
 }
 
 export function deletePlan(id: string) {
+  memory.delete(planKey(id))
   try {
     localStorage.removeItem(planKey(id))
   } catch {
@@ -103,17 +114,6 @@ export function validate(data: unknown): Project | null {
     units: p.units === 'metric' ? 'metric' : 'imperial',
     floors: p.floors,
   }
-}
-
-export function downloadFile(name: string, content: Blob) {
-  const url = URL.createObjectURL(content)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
 export function slug(name: string) {

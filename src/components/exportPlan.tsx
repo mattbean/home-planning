@@ -6,7 +6,8 @@ import { kindInfo } from '../lib/rooms'
 import { formatArea } from '../lib/units'
 import { furnitureHeight } from '../lib/factory'
 import { PALETTES } from '../lib/theme'
-import { downloadFile, slug } from '../lib/storage'
+import { slug } from '../lib/storage'
+import { saveFile } from '../lib/host'
 import { FurnitureSymbol } from './plan/symbols'
 import { OpeningShape, RoomLabel } from './plan/PlanView'
 
@@ -77,7 +78,8 @@ export async function exportPlanPNG(project: Project, floor: Floor) {
     g.scale(scale, scale)
     g.drawImage(img, 0, 0)
     const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
-    if (blob) downloadFile(`${slug(project.name)}-${slug(floor.name)}.png`, blob)
+    if (blob) return saveFile(`${slug(project.name)}-${slug(floor.name)}.png`, blob)
+    return 'failed' as const
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -86,6 +88,6 @@ export async function exportPlanPNG(project: Project, floor: Floor) {
 export function export3DPNG(project: Project) {
   const canvas = document.querySelector('.scene3d canvas') as HTMLCanvasElement | null
   if (!canvas) return false
-  canvas.toBlob((blob) => blob && downloadFile(`${slug(project.name)}-3d.png`, blob), 'image/png')
+  canvas.toBlob((blob) => blob && saveFile(`${slug(project.name)}-3d.png`, blob), 'image/png')
   return true
 }

@@ -3,7 +3,8 @@ import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, File
 import type { ViewMode } from '../store/types'
 import { newProject, useStore } from '../store/store'
 import { sampleProject } from '../store/sample'
-import { downloadFile, listPlans, loadPlan, slug, timeAgo, validate } from '../lib/storage'
+import { listPlans, loadPlan, slug, timeAgo, validate } from '../lib/storage'
+import { saveFile } from '../lib/host'
 import { area } from '../lib/geometry'
 import { formatArea } from '../lib/units'
 import { getThemePref, setThemePref, useTheme, type ThemePref } from '../lib/theme'
@@ -114,7 +115,10 @@ function MainMenu({ onClose }: { onClose: () => void }) {
         </button>
         <button
           role="menuitem"
-          onClick={act(() => downloadFile(`${slug(st.project.name)}.home.json`, new Blob([JSON.stringify(useStore.getState().project, null, 2)], { type: 'application/json' })))}
+          onClick={act(async () => {
+            const res = await saveFile(`${slug(st.project.name)}.home.json`, new Blob([JSON.stringify(useStore.getState().project, null, 2)], { type: 'application/json' }))
+            if (res === 'failed') st.toastMsg("Couldn't save the file here")
+          })}
         >
           <Download size={16} /> Save to file
         </button>

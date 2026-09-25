@@ -1,6 +1,6 @@
-# Home Planner
+# Roomy
 
-Plan a multi-floor home in 2D and 3D: rooms, ceiling heights and furniture, without the learning curve.
+A simple home planner: lay out a multi-floor house in 2D and 3D, with rooms, ceiling heights and furniture, without the learning curve.
 
 - **Draw rooms, not walls.** Drag out a rectangle or click corner by corner. Rooms snap together and the walls build themselves, with exterior walls thicker than interior ones.
 - **Everything snaps.** Corners line up with guides, rooms dock against each other, and furniture slides flush against walls and tucks into corners.
@@ -9,6 +9,7 @@ Plan a multi-floor home in 2D and 3D: rooms, ceiling heights and furniture, with
 - **Live 3D.** A dollhouse view with a cutaway mode, and a walk-through at eye level (drag to look, WASD to move, click the floor to walk there).
 - **Real furniture.** Around 50 pieces at standard sizes, each with a plan symbol and a 3D model: beds, sofas, kitchens, bathrooms, stairs, cars.
 - **Walls you can open up.** Click a wall to add a door or window, or remove the wall while keeping the rooms as separate spaces.
+- **Try variations.** Keep several plans and duplicate one to try a different layout.
 - **Keeps your work.** Autosaves in the browser, with undo/redo, file save/open, and PNG export of the plan or a 3D snapshot.
 - Feet and inches or metric, light and dark themes, and phone layouts.
 
