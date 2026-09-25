@@ -2,7 +2,9 @@
 import type { Project } from '../store/types'
 import { catalogItem } from './catalog'
 
-// Plans live in localStorage: a small index plus one entry per plan.
+// Plans live in localStorage: a small index plus one entry per plan. In the
+// Mac app each plan is also a file on disk (see lib/disk.ts), and those files
+// are the lasting copy.
 const INDEX = 'homeplanner.index.v1'
 const CURRENT = 'homeplanner.current.v1'
 const LEGACY = 'homeplanner.project.v1'
@@ -14,13 +16,25 @@ export interface PlanMeta {
   updated: number
 }
 
+/** Somewhere plans are also kept for good, told about every save and delete. */
+export interface PlanMirror {
+  save(id: string, p: Project, updated: number): void
+  remove(id: string): void
+}
+let mirror: PlanMirror | null = null
+export function setMirror(m: PlanMirror | null) {
+  mirror = m
+}
+
 // If the browser refuses storage (private mode, blocked site data), keep
 // plans in memory for this visit so nothing breaks.
 const memory = new Map<string, string>()
 
 function read<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(key) ?? memory.get(key) ?? null
+    // Memory holds a value only when the last write to localStorage failed,
+    // so it's newer than whatever localStorage still has.
+    const raw = memory.get(key) ?? localStorage.getItem(key) ?? null
     return raw ? (JSON.parse(raw) as T) : null
   } catch {
     const raw = memory.get(key)
@@ -52,6 +66,7 @@ export function savePlan(id: string, p: Project) {
   const updated = Date.now()
   writeLocalPlan(id, p, updated)
   write(CURRENT, id)
+  mirror?.save(id, p, updated)
 }
 
 export function writeLocalPlan(id: string, p: Project, updated: number) {
@@ -76,6 +91,7 @@ export function deletePlan(id: string) {
     INDEX,
     listPlans().filter((m) => m.id !== id),
   )
+  mirror?.remove(id)
 }
 
 /** The plan to open on launch, migrating the single-plan format if needed. */

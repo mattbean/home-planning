@@ -23,6 +23,17 @@ npm run build:single  # dist-single/roomy.html: one file that opens anywhere, ev
 npm test              # geometry, walls, snapping, openings and unit parsing
 ```
 
+## Mac app
+
+Roomy also runs as a Mac app, built with [Tauri](https://tauri.app): the same UI in a native window using the WebKit that ships with macOS, so the app is about 10 MB. It needs Rust 1.90 or newer (`rustup update stable`) and Xcode.
+
+```bash
+npm run app        # open the app in development, with hot reload
+npm run app:build  # src-tauri/target/release/bundle/macos/Roomy.app and bundle/dmg/Roomy_<version>_aarch64.dmg
+```
+
+Each plan is a file in `~/Library/Application Support/com.mattbean.roomy/Plans/`, in the same format as "Save to file". Every change is written right away (a drag when it ends), through a temporary file, so quitting or a crash can't lose the last edit or leave half a plan. Deleted plans move to `Plans/Deleted/`. WebKit's localStorage is only a cache that the files refill on each launch. The folder is named after the app identifier, so don't change the identifier in `src-tauri/tauri.conf.json`. "Save to file" and the image exports open the native save dialog. The build is ad-hoc signed, which is enough to run it on the Mac that built it. To give it to other people it must be signed with a Developer ID and notarized by Apple.
+
 It's live at https://roomy-production-fdc4.up.railway.app, hosted on [Railway](https://railway.com). Every push to `main` deploys once CI passes. Railpack detects the Vite app, runs `npm run build` and serves `dist/` with Caddy, and `Caddyfile.template` adds long-lived caching for the hashed files in `dist/assets/`.
 
 The Railway project is defined in `.railway/railway.ts`. Railway doesn't read that file on deploy, so after you change it run `railway config plan` to preview and `railway config apply` to apply.
@@ -40,4 +51,5 @@ src/
   components/
     plan/      2D editor: SVG canvas, furniture symbols, empty state
     three/     3D: floors, walls, openings, furniture, walk controls
+src-tauri/     the Mac app: window, plan files on disk, native save dialog, icons
 ```
