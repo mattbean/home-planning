@@ -23,7 +23,7 @@ npm run build:single  # dist-single/roomy.html: one file that opens anywhere, ev
 npm test              # geometry, walls, snapping, openings and unit parsing
 ```
 
-To put it online, merge to `main` and turn on GitHub Pages once under **Settings → Pages → Source: GitHub Actions**. The included workflow then publishes every push to `main`.
+It's hosted on [Railway](https://railway.com), which deploys every push to `main`. Railpack detects the Vite app, runs `npm run build` and serves `dist/` with Caddy: `railway.toml` holds the build and health-check settings, and `Caddyfile.template` adds long-lived caching for the hashed files in `dist/assets/`.
 
 ## How it's built
 
