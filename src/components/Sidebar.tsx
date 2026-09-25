@@ -46,10 +46,12 @@ function FloorStack() {
     st.toastMsg(where === 'above' ? `${name} added — the floor below shows as a guide for tracing` : `${name} added`)
   }
 
+  const total = floors.reduce((a, f) => a + f.rooms.filter((r) => r.kind !== 'outdoor').reduce((b, r) => b + area(r.points), 0), 0)
   return (
     <section className="floors">
       <div className="section-head">
         <h2>Floors</h2>
+        {total > 0 && floors.length > 1 && <span className="section-meta" title="Total indoor floor area">{formatArea(total, units)} total</span>}
       </div>
       <ol className="floor-list">
         <li className="floor add-floor">
@@ -186,7 +188,7 @@ function FloorMenu({ floor, onClose, onRename, addBelow }: { floor: Floor; onClo
             const next = floors[idx === 0 ? 1 : idx - 1]
             st.commit((p) => void p.floors.splice(idx, 1))
             st.setFloor(next.id)
-            st.toastMsg(`Deleted ${floor.name}`, true)
+            st.toastMsg(`${floor.name} removed`, true)
           })}
         >
           <Trash2 size={15} /> Delete floor

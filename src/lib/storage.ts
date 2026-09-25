@@ -1,24 +1,90 @@
 import type { Project } from '../store/types'
 
-const KEY = 'homeplanner.project.v1'
+// Plans live in localStorage: a small index plus one entry per plan.
+const INDEX = 'homeplanner.index.v1'
+const CURRENT = 'homeplanner.current.v1'
+const LEGACY = 'homeplanner.project.v1'
+const planKey = (id: string) => `homeplanner.plan.${id}`
 
-export function loadProject(): Project | null {
+export interface PlanMeta {
+  id: string
+  name: string
+  updated: number
+}
+
+function read<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return null
-    return validate(JSON.parse(raw))
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : null
   } catch {
     return null
   }
 }
 
-export function saveProject(p: Project) {
+function write(key: string, value: unknown) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p))
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
   } catch {
     // Storage can be unavailable (private mode, blocked site data). The app
     // keeps working; the plan just won't survive a reload.
+    return false
   }
+}
+
+export function listPlans(): PlanMeta[] {
+  const idx = read<PlanMeta[]>(INDEX)
+  return Array.isArray(idx) ? [...idx].sort((a, b) => b.updated - a.updated) : []
+}
+
+export function loadPlan(id: string): Project | null {
+  return validate(read(planKey(id)))
+}
+
+export function savePlan(id: string, p: Project) {
+  if (!write(planKey(id), p)) return
+  const idx = listPlans().filter((m) => m.id !== id)
+  idx.push({ id, name: p.name, updated: Date.now() })
+  write(INDEX, idx)
+  write(CURRENT, id)
+}
+
+export function setCurrentPlan(id: string) {
+  write(CURRENT, id)
+}
+
+export function deletePlan(id: string) {
+  try {
+    localStorage.removeItem(planKey(id))
+  } catch {
+    // Nothing to clean up if storage is unavailable.
+  }
+  write(
+    INDEX,
+    listPlans().filter((m) => m.id !== id),
+  )
+}
+
+/** The plan to open on launch, migrating the single-plan format if needed. */
+export function loadInitial(): { id: string; project: Project } | null {
+  const legacy = validate(read(LEGACY))
+  if (legacy) {
+    const id = Math.random().toString(36).slice(2, 10)
+    savePlan(id, legacy)
+    try {
+      localStorage.removeItem(LEGACY)
+    } catch {
+      // Leave it; migration will simply run again.
+    }
+  }
+  const current = read<string>(CURRENT)
+  const plans = listPlans()
+  for (const id of [current, ...plans.map((m) => m.id)]) {
+    if (!id) continue
+    const project = loadPlan(id)
+    if (project) return { id, project }
+  }
+  return null
 }
 
 export function validate(data: unknown): Project | null {
@@ -52,4 +118,13 @@ export function downloadFile(name: string, content: Blob) {
 
 export function slug(name: string) {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'home'
+}
+
+export function timeAgo(t: number) {
+  const s = (Date.now() - t) / 1000
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  if (s < 172800) return 'yesterday'
+  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }

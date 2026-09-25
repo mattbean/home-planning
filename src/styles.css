@@ -395,6 +395,12 @@ kbd {
   box-shadow: var(--shadow-1), 0 0 0 1px var(--line);
   padding: 6px;
 }
+.section-meta {
+  font-size: 11.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  padding-right: 6px;
+}
 .floor-list {
   list-style: none;
   margin: 0;
@@ -1540,4 +1546,86 @@ kbd {
 .action small {
   color: var(--muted);
   font-size: 11.5px;
+}
+
+/* ── Plans menu ─────────────────────────────────────────────────────────── */
+.tb-left {
+  position: relative;
+}
+.plans-btn {
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
+}
+.plans-menu {
+  top: 46px;
+  left: 30px;
+  width: 320px;
+}
+.menu-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  padding: 6px 10px 4px;
+}
+.plans-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.plan-row {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+.plan-row:hover,
+.plan-row.current {
+  background: var(--panel-2);
+}
+.plan-row.current .plan-name::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-left: 7px;
+  vertical-align: middle;
+}
+.menu .plan-open {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+  background: transparent !important;
+}
+.plan-name {
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.menu .plan-del {
+  width: auto;
+  flex: none;
+  opacity: 0;
+  margin-right: 4px;
+  padding: 6px;
+}
+.plan-row:hover .plan-del,
+.menu .plan-del.confirm {
+  opacity: 1;
+}
+.menu .plan-del.confirm {
+  color: #fff;
+  background: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 7px;
 }

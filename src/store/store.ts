@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { produce } from 'immer'
 import type { Floor, OpeningType, Project, Selection, Tool, Units, ViewMode } from './types'
 import { defaultCeiling } from '../lib/units'
-import { loadProject, saveProject } from '../lib/storage'
+import { deletePlan as removeStoredPlan, listPlans, loadInitial, loadPlan, savePlan, setCurrentPlan } from '../lib/storage'
 
 export type Placement =
   | { kind: 'furniture'; type: string }
@@ -26,6 +26,8 @@ export interface PlanCamera {
 }
 
 interface AppState {
+  /** Which saved plan is open; each plan autosaves under its own id. */
+  planId: string
   project: Project
   floorId: string
   selection: Selection
@@ -61,7 +63,11 @@ interface Actions {
   setPlacing: (p: PlacingState | null) => void
   setCamera: (c: Partial<PlanCamera>) => void
   fit: () => void
+  /** Opens a project as a brand-new plan (the current one stays saved). */
   replaceProject: (p: Project, message?: string) => void
+  openPlan: (id: string) => void
+  duplicatePlan: () => void
+  deletePlan: (id: string) => void
   toastMsg: (text: string, undo?: boolean) => void
   set: (partial: Partial<AppState>) => void
 }
@@ -77,12 +83,15 @@ export function newProject(units: Units = 'imperial'): Project {
   return { version: 1, name: 'My Home', units, floors: [newFloor('Ground floor', units)] }
 }
 
-const initial = loadProject() ?? newProject()
+const loaded = loadInitial()
+const initial = loaded?.project ?? newProject()
+const initialId = loaded?.id ?? uid()
 
 let gestureBase: Project | null = null
 const HISTORY = 200
 
 export const useStore = create<AppState & Actions>((set, get) => ({
+  planId: initialId,
   project: initial,
   floorId: initial.floors[0].id,
   selection: null,
@@ -144,20 +153,56 @@ export const useStore = create<AppState & Actions>((set, get) => ({
   setCamera: (c) => set({ camera: { ...get().camera, ...c } }),
   fit: () => set({ fitNonce: get().fitNonce + 1 }),
   replaceProject: (project, message) => {
-    set({
-      project,
-      floorId: project.floors[0].id,
-      selection: null,
-      past: [...get().past.slice(-HISTORY), get().project],
-      future: [],
-      fitNonce: get().fitNonce + 1,
-      walk: false,
-    })
-    if (message) get().toastMsg(message, true)
+    flushSave()
+    // An untouched, empty plan gets replaced rather than left behind as clutter.
+    const empty = get().project.floors.every((f) => !f.rooms.length && !f.furniture.length)
+    if (empty) removeStoredPlan(get().planId)
+    set({ ...freshPlanState(project), planId: uid(), fitNonce: get().fitNonce + 1 })
+    savePlan(get().planId, project)
+    if (message) get().toastMsg(message)
+  },
+  openPlan: (id) => {
+    const project = loadPlan(id)
+    if (!project) return get().toastMsg("Couldn't open that plan")
+    flushSave()
+    set({ ...freshPlanState(project), planId: id, fitNonce: get().fitNonce + 1 })
+    setCurrentPlan(id)
+  },
+  duplicatePlan: () => {
+    const cur = get().project
+    const copy: Project = { ...structuredClone(cur), name: nextOptionName(cur.name) }
+    flushSave()
+    set({ ...freshPlanState(copy), planId: uid(), floorId: copy.floors[cur.floors.findIndex((f) => f.id === get().floorId)]?.id ?? copy.floors[0].id })
+    savePlan(get().planId, copy)
+    get().toastMsg(`Made “${copy.name}” — try a different layout here`)
+  },
+  deletePlan: (id) => {
+    removeStoredPlan(id)
+    if (id !== get().planId) return
+    const next = listPlans()[0]
+    if (next) get().openPlan(next.id)
+    else {
+      const p = newProject(get().project.units)
+      set({ ...freshPlanState(p), planId: uid(), fitNonce: get().fitNonce + 1 })
+    }
   },
   toastMsg: (text, undo) => set({ toast: { id: Date.now(), text, undo } }),
   set: (partial) => set(partial),
 }))
+
+function freshPlanState(project: Project) {
+  return { project, floorId: project.floors[0].id, selection: null, past: [], future: [], walk: false, placing: null, tool: 'select' as const }
+}
+
+/** "Maple House" → "Maple House (option 2)" → "Maple House (option 3)". */
+function nextOptionName(name: string) {
+  const m = name.match(/^(.*) \(option (\d+)\)$/)
+  const base = m ? m[1] : name
+  const taken = new Set(listPlans().map((p) => p.name))
+  let n = m ? Number(m[2]) + 1 : 2
+  while (taken.has(`${base} (option ${n})`)) n++
+  return `${base} (option ${n})`
+}
 
 function keepSelection(p: Project, s: Selection): Selection {
   if (!s) return null
@@ -201,8 +246,18 @@ export function liveFloor(recipe: (f: Floor) => void) {
 
 // ── Autosave ───────────────────────────────────────────────────────────────
 let saveTimer: ReturnType<typeof setTimeout> | undefined
-useStore.subscribe((s, prev) => {
-  if (s.project === prev.project) return
+let pending: { id: string; project: Project } | null = null
+function flushSave() {
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => saveProject(useStore.getState().project), 400)
+  if (pending) savePlan(pending.id, pending.project)
+  pending = null
+}
+useStore.subscribe((s, prev) => {
+  if (s.project === prev.project || s.planId !== prev.planId) return
+  pending = { id: s.planId, project: s.project }
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(flushSave, 400)
 })
+if (typeof window !== 'undefined') window.addEventListener('beforeunload', flushSave)
+// A brand-new visitor's first plan is saved as soon as they change anything.
+if (!loaded) pending = null

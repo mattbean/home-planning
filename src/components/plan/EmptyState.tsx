@@ -23,7 +23,7 @@ export function EmptyState() {
           <button className="btn primary" onClick={() => st.setTool('room')}>
             <PenLine size={16} /> Draw a room
           </button>
-          <button className="btn" onClick={() => st.replaceProject(sampleProject(), 'Opened the sample home — make it yours')}>
+          <button className="btn" onClick={() => st.replaceProject({ ...sampleProject() }, 'Opened the sample home — make it yours')}>
             <Sparkles size={16} /> Explore a sample home
           </button>
         </div>

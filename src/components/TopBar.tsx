@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
-import { Box, Camera, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Map as MapIcon, Menu, Moon, Redo2, Sparkles, Sun, SunMoon, Undo2 } from 'lucide-react'
+import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Map as MapIcon, Menu, Moon, Redo2, Sparkles, Sun, SunMoon, Undo2 } from 'lucide-react'
 import type { ViewMode } from '../store/types'
 import { newProject, useStore } from '../store/store'
 import { sampleProject } from '../store/sample'
-import { downloadFile, slug, validate } from '../lib/storage'
+import { downloadFile, listPlans, loadPlan, slug, timeAgo, validate } from '../lib/storage'
+import { area } from '../lib/geometry'
+import { formatArea } from '../lib/units'
 import { getThemePref, setThemePref, useTheme, type ThemePref } from '../lib/theme'
 import { Logo } from './ui/icons'
 import { Segmented, TextInput } from './ui/inputs'
@@ -16,6 +18,7 @@ export function TopBar() {
   const canUndo = useStore((s) => s.past.length > 0)
   const canRedo = useStore((s) => s.future.length > 0)
   const [menu, setMenu] = useState(false)
+  const [plans, setPlans] = useState(false)
   const narrow = useMedia(NARROW)
   const st = useStore.getState()
 
@@ -24,6 +27,10 @@ export function TopBar() {
       <div className="tb-left">
         <Logo />
         <TextInput className="project-name" value={name} onChange={(v) => st.commit((p) => void (p.name = v))} />
+        <button className={`icon-btn plans-btn ${plans ? 'on' : ''}`} onClick={() => setPlans(!plans)} title="Your plans" aria-label="Your plans">
+          <ChevronDown size={16} />
+        </button>
+        {plans && <PlansMenu onClose={() => setPlans(false)} />}
         <SavedBadge />
       </div>
 
@@ -93,8 +100,11 @@ function MainMenu({ onClose }: { onClose: () => void }) {
     <>
       <div className="menu-scrim" onClick={onClose} />
       <div className="menu main-menu" role="menu">
-        <button role="menuitem" onClick={act(() => st.replaceProject(newProject(st.project.units), 'Started a fresh plan'))}>
-          <FilePlus2 size={16} /> New home
+        <button role="menuitem" onClick={act(() => st.replaceProject(newProject(st.project.units), 'Started a new plan — your others are under the name menu'))}>
+          <FilePlus2 size={16} /> New plan
+        </button>
+        <button role="menuitem" onClick={act(() => st.duplicatePlan())}>
+          <Copy size={16} /> Duplicate this plan
         </button>
         <button role="menuitem" onClick={act(() => st.replaceProject(sampleProject(), 'Opened the sample home — make it yours'))}>
           <Sparkles size={16} /> Open sample home
@@ -171,6 +181,73 @@ function MainMenu({ onClose }: { onClose: () => void }) {
             onClose()
           }}
         />
+      </div>
+    </>
+  )
+}
+
+function PlansMenu({ onClose }: { onClose: () => void }) {
+  const planId = useStore((s) => s.planId)
+  const units = useStore((s) => s.project.units)
+  const [list, setList] = useState(() => listPlans())
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const st = useStore.getState()
+  // Make sure the open plan is listed even before its first autosave.
+  const current = useStore((s) => s.project)
+  const items = list.some((p) => p.id === planId) ? list : [{ id: planId, name: current.name, updated: Date.now() }, ...list]
+  const areaOf = (id: string) => {
+    const p = id === planId ? current : loadPlan(id)
+    if (!p) return ''
+    const sqm = p.floors.reduce((a, f) => a + f.rooms.filter((r) => r.kind !== 'outdoor').reduce((b, r) => b + area(r.points), 0), 0)
+    const floors = p.floors.length
+    return `${sqm > 0 ? formatArea(sqm, units) : 'Empty'} · ${floors} floor${floors > 1 ? 's' : ''}`
+  }
+  return (
+    <>
+      <div className="menu-scrim" onClick={onClose} />
+      <div className="menu plans-menu" role="menu">
+        <div className="menu-title">Your plans</div>
+        <div className="plans-list">
+          {items.map((p) => (
+            <div key={p.id} className={`plan-row ${p.id === planId ? 'current' : ''}`}>
+              <button
+                className="plan-open"
+                onClick={() => {
+                  if (p.id !== planId) st.openPlan(p.id)
+                  onClose()
+                }}
+              >
+                <span className="plan-name">{p.id === planId ? current.name : p.name}</span>
+                <span className="plan-meta">
+                  {areaOf(p.id)} · {p.id === planId ? 'open now' : timeAgo(p.updated)}
+                </span>
+              </button>
+              {confirm === p.id ? (
+                <button
+                  className="plan-del confirm"
+                  onClick={() => {
+                    st.deletePlan(p.id)
+                    setConfirm(null)
+                    setList(listPlans())
+                  }}
+                >
+                  Delete?
+                </button>
+              ) : (
+                <button className="icon-btn plan-del" onClick={() => setConfirm(p.id)} title="Delete this plan" aria-label={`Delete ${p.name}`}>
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <hr />
+        <button role="menuitem" onClick={() => (st.duplicatePlan(), onClose())}>
+          <Copy size={16} /> Duplicate to try a variation
+        </button>
+        <button role="menuitem" onClick={() => (st.replaceProject(newProject(st.project.units), 'Started a new plan'), onClose())}>
+          <FilePlus2 size={16} /> New blank plan
+        </button>
       </div>
     </>
   )

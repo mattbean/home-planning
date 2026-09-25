@@ -413,7 +413,7 @@ export function removeSelection() {
   })
   void f
   st.select(null)
-  st.toastMsg(`Deleted ${label}`, true)
+  st.toastMsg(`${label} removed`, true)
 }
 
 export function duplicateSelection() {
