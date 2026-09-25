@@ -17,10 +17,13 @@ A simple home planner: lay out a multi-floor house in 2D and 3D, with rooms, cei
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run build    # static site in dist/
-npm test         # geometry, walls, snapping and unit parsing
+npm run dev           # http://localhost:5173
+npm run build         # static site in dist/
+npm run build:single  # dist-single/roomy.html: one file that opens anywhere, even from disk
+npm test              # geometry, walls, snapping, openings and unit parsing
 ```
+
+To put it online, merge to `main` and turn on GitHub Pages once under **Settings → Pages → Source: GitHub Actions**. The included workflow then publishes every push to `main`.
 
 ## How it's built
 
