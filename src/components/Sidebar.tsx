@@ -50,11 +50,18 @@ function FloorStack() {
     <section className="floors">
       <div className="section-head">
         <h2>Floors</h2>
-        <button className="icon-btn" onClick={() => addFloor('above')} title="Add a floor on top">
-          <Plus size={16} />
-        </button>
       </div>
       <ol className="floor-list">
+        <li className="floor add-floor">
+          <button className="floor-main" onClick={() => addFloor('above')}>
+            <span className="floor-glyph add" aria-hidden>
+              <Plus size={13} />
+            </span>
+            <span className="floor-text">
+              <span className="floor-name">Add a floor</span>
+            </span>
+          </button>
+        </li>
         {[...floors].reverse().map((f) => {
           const active = f.id === floorId
           const sqm = f.rooms.filter((r) => r.kind !== 'outdoor').reduce((a, r) => a + area(r.points), 0)

@@ -1,7 +1,7 @@
 import { memo, useMemo, type ReactElement } from 'react'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import type { Floor, Opening, Room, Selection, Vec2 } from '../../store/types'
+import type { Floor, Furniture, Opening, Room, Selection, Vec2 } from '../../store/types'
 import { add, norm, perp, pointInPolygon, rectCorners, scale, sub } from '../../lib/geometry'
 import { computeWalls, EXTERIOR_WALL, isOnWall, openingsOnWall, roomCeiling, SLAB, wallPieces, type Wall } from '../../lib/walls'
 import { DEFAULT_WALL, EXTERIOR_COLOR } from '../../lib/rooms'
@@ -26,10 +26,11 @@ export interface FloorSceneProps {
   interactive: boolean
   onSelect: (s: Selection, e: ThreeEvent<MouseEvent>) => void
   onFloorClick?: (p: THREE.Vector3, e: ThreeEvent<MouseEvent>) => void
+  onDragStart?: (item: Furniture, e: ThreeEvent<PointerEvent>) => void
 }
 
 export const Floor3D = memo(function Floor3D(props: FloorSceneProps) {
-  const { floor, below, elevation, cut, ceilings, selection, accent, onSelect, onFloorClick, interactive } = props
+  const { floor, below, elevation, cut, ceilings, selection, accent, onSelect, onFloorClick, onDragStart, interactive } = props
   const walls = useMemo(() => computeWalls(floor), [floor.rooms, floor.ceilingHeight]) // eslint-disable-line react-hooks/exhaustive-deps
   const stairHoles = useMemo(() => (below ? below.furniture.filter((f) => f.type === 'stairs').map((s) => rectCorners(s, s.width, s.depth, s.rotation)) : []), [below])
   const ownStairs = useMemo(() => floor.furniture.filter((f) => f.type === 'stairs').map((s) => rectCorners(s, s.width, s.depth, s.rotation)), [floor.furniture])
@@ -102,6 +103,7 @@ export const Floor3D = memo(function Floor3D(props: FloorSceneProps) {
             e.stopPropagation()
             onSelect({ kind: 'furniture', id: f.id }, e)
           }}
+          onPointerDown={onDragStart ? (e) => onDragStart(f, e) : undefined}
         />
       ))}
     </group>
@@ -137,7 +139,7 @@ function RoomSlab({ room, lift, holes, selected, accent, onClick }: { room: Room
       <mesh geometry={geo} material={mats} receiveShadow castShadow onClick={onClick} />
       {selected && (
         <mesh geometry={overlay} position={[0, 0.006, 0]} raycast={() => null}>
-          <meshBasicMaterial color={accent} transparent opacity={0.22} side={THREE.DoubleSide} depthWrite={false} />
+          <meshBasicMaterial color={accent} transparent opacity={0.13} side={THREE.DoubleSide} depthWrite={false} />
         </mesh>
       )}
     </group>

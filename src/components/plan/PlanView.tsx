@@ -264,12 +264,17 @@ export function PlanView() {
     return computePlacement(placing.payload, toWorld(placing.x, placing.y), ctx(altDown.current))
   }, [placing, camera, walls]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const shiftDown = useRef(false)
   const dropAt = (clientX: number, clientY: number): boolean => {
     const st = useStore.getState()
-    if (!st.placing) return false
-    const pv = computePlacement(st.placing.payload, toWorld(clientX, clientY), ctx(altDown.current))
+    const placing = st.placing
+    if (!placing) return false
+    const pv = computePlacement(placing.payload, toWorld(clientX, clientY), ctx(altDown.current))
     st.setPlacing(null)
-    return commitPlacement(pv)
+    const ok = commitPlacement(pv)
+    // Shift-click keeps the item on the cursor for placing another (dining chairs!).
+    if (ok && shiftDown.current && placing.mode === 'sticky') st.setPlacing({ ...placing, x: clientX, y: clientY })
+    return ok
   }
 
   useEffect(() => {
@@ -330,6 +335,7 @@ export function PlanView() {
     svgRef.current!.setPointerCapture(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     altDown.current = e.altKey
+    shiftDown.current = e.shiftKey
     if (editing) setEditing(null)
     if (pointers.current.size === 2) {
       if (gesture.current && gesture.current.t !== 'pan') st.cancelGesture()
@@ -920,7 +926,7 @@ export function PlanView() {
         </g>
 
         {/* ── Screen-space overlays ── */}
-        <RoomLabels rooms={floor.rooms} furniture={floor.furniture} frozen={!!dragging} S={S} zoom={zoom} units={units} pal={pal} />
+        <RoomLabels rooms={floor.rooms} furniture={floor.furniture} frozen={!!dragging} S={S} zoom={zoom} units={units} pal={pal} floorCeiling={floor.ceilingHeight} />
 
         {roomsToDimension.map((r) => (
           <EdgeDims key={r.id} room={r} S={S} zoom={zoom} fmt={fmt} pal={pal} interactive={!dragging && selRoom?.id === r.id && tool === 'select'} walls={walls} />
@@ -1118,7 +1124,7 @@ export function OpeningShape({ o, thickness, pal, selected, hovered, interactive
 
 const px2 = (zoom: number) => 1.5 / zoom
 
-function RoomLabels({ rooms, furniture, frozen, S, zoom, units, pal }: { rooms: Room[]; furniture: Furniture[]; frozen: boolean; S: (p: Vec2) => Vec2; zoom: number; units: 'imperial' | 'metric'; pal: Palette }) {
+function RoomLabels({ rooms, furniture, frozen, S, zoom, units, pal, floorCeiling }: { rooms: Room[]; furniture: Furniture[]; frozen: boolean; S: (p: Vec2) => Vec2; zoom: number; units: 'imperial' | 'metric'; pal: Palette; floorCeiling: number }) {
   // Labels steer around furniture, but hold still while something is dragged.
   const stable = useRef(furniture)
   if (!frozen) stable.current = furniture
@@ -1129,13 +1135,13 @@ function RoomLabels({ rooms, furniture, frozen, S, zoom, units, pal }: { rooms: 
   return (
     <g pointerEvents="none" style={{ userSelect: 'none' }}>
       {rooms.map((r) => (
-        <RoomLabel key={r.id} room={r} at={spots.get(r.id)} S={S} zoom={zoom} units={units} pal={pal} halo={pal === PALETTES.dark ? kindInfo(r.kind).fillDark : kindInfo(r.kind).fill} />
+        <RoomLabel key={r.id} room={r} at={spots.get(r.id)} S={S} zoom={zoom} units={units} pal={pal} halo={pal === PALETTES.dark ? kindInfo(r.kind).fillDark : kindInfo(r.kind).fill} floorCeiling={floorCeiling} />
       ))}
     </g>
   )
 }
 
-export function RoomLabel({ room, at, S, zoom, units, pal, halo }: { room: Room; at?: Vec2; S: (p: Vec2) => Vec2; zoom: number; units: 'imperial' | 'metric'; pal: Palette; halo?: string }) {
+export function RoomLabel({ room, at, S, zoom, units, pal, halo, floorCeiling }: { room: Room; at?: Vec2; S: (p: Vec2) => Vec2; zoom: number; units: 'imperial' | 'metric'; pal: Palette; halo?: string; floorCeiling?: number }) {
   const center = useMemo(() => labelPoint(room.points), [room.points])
   const lp = at ?? center
   const b = bounds(room.points)
@@ -1175,6 +1181,11 @@ export function RoomLabel({ room, at, S, zoom, units, pal, halo }: { room: Room;
       {showSub && (
         <text x={p.x} y={p.y + 13 + (lines.length - 1) * nameSize * 0.55} textAnchor="middle" fontSize={11} fill={pal.muted} style={{ fontVariantNumeric: 'tabular-nums' }} {...haloProps}>
           {sub}
+        </text>
+      )}
+      {showSub && room.ceilingHeight != null && floorCeiling != null && Math.abs(room.ceilingHeight - floorCeiling) > 0.01 && (
+        <text x={p.x} y={p.y + 27 + (lines.length - 1) * nameSize * 0.55} textAnchor="middle" fontSize={10.5} fontWeight={600} fill={pal.accent} style={{ fontVariantNumeric: 'tabular-nums' }} {...haloProps}>
+          {formatLength(room.ceilingHeight, units)} ceiling
         </text>
       )}
     </g>
@@ -1457,7 +1468,7 @@ function hintFor(s: { tool: string; poly: boolean; placing?: Placement; selectio
   if (s.placing) {
     if (s.placing.kind === 'opening') return 'Drop it on a wall · Esc to cancel'
     if (s.placing.kind === 'room') return 'Drop it next to another room — it snaps into place'
-    return 'Near a wall it snaps flush · Hold Alt to place freely'
+    return 'Near a wall it snaps flush · Shift-click to place several'
   }
   if (s.tool === 'room') {
     if (s.poly) return 'Click to add corners · Click the first corner or press Enter to finish'

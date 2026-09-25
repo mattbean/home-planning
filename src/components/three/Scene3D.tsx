@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { Box as BoxIcon, Footprints, Layers, Scissors, Crosshair, X } from 'lucide-react'
-import type { Opening, Room, Selection, Vec2 } from '../../store/types'
-import { useStore } from '../../store/store'
+import type { Furniture, Opening, Room, Selection, Vec2 } from '../../store/types'
+import { getFloor, liveFloor, useStore } from '../../store/store'
+import { catalogItem } from '../../lib/catalog'
+import { snapToWalls } from '../../lib/furnitureSnap'
 import { bounds, distToSegment, labelPoint, pointInPolygon } from '../../lib/geometry'
 import { computeWalls, floorElevations, SLAB } from '../../lib/walls'
 import { usePalette, useTheme } from '../../lib/theme'
@@ -21,6 +23,7 @@ export function Scene3D() {
   const showAll = useStore((s) => s.showAllFloors)
   const cutaway = useStore((s) => s.cutaway)
   const set = useStore((s) => s.set)
+  const empty = useStore((s) => s.project.floors.every((f) => !f.rooms.length))
   const theme = useTheme()
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -74,6 +77,12 @@ export function Scene3D() {
           </>
         )}
       </div>
+      {empty && (
+        <div className="scene-empty">
+          <BoxIcon size={22} />
+          <p>Your home appears here in 3D as you draw.</p>
+        </div>
+      )}
       {walk && (
         <div className="walk-hint">
           <span>Drag to look · W A S D to move · Click the floor to walk there</span>
@@ -101,16 +110,75 @@ function SceneContents() {
   const activeFloor = project.floors[activeIndex]
   const { camera, gl } = useThree()
 
-  const extents = useMemo(() => {
-    const pts = project.floors.flatMap((f) => f.rooms.flatMap((r) => r.points))
-    if (!pts.length) return { cx: 6, cz: 4.5, size: 12, w: 12, d: 9 }
+  const topIndex = walk || showAll ? project.floors.length - 1 : activeIndex
+  const extents = useMemo((): Extents => {
+    const pts = project.floors.flatMap((f) => [...f.rooms.flatMap((r) => r.points), ...f.furniture.map((i) => ({ x: i.x, y: i.y }))])
+    let top = 0
+    project.floors.forEach((f, i) => {
+      if (i > topIndex) return
+      const tallest = Math.max(f.ceilingHeight, ...f.rooms.map((r) => r.ceilingHeight ?? 0))
+      top = Math.max(top, elevations[i] + tallest)
+    })
+    if (!pts.length) return { cx: 6, cz: 4.5, size: 12, w: 12, d: 9, top: 2.7 }
     const b = bounds(pts)
     const w = Math.max(4, b.maxX - b.minX)
     const d = Math.max(4, b.maxY - b.minY)
-    return { cx: (b.minX + b.maxX) / 2, cz: (b.minY + b.maxY) / 2, size: Math.max(w, d), w, d }
-  }, [project.floors])
+    return { cx: (b.minX + b.maxX) / 2, cz: (b.minY + b.maxY) / 2, size: Math.max(w, d), w, d, top }
+  }, [project.floors, elevations, topIndex])
 
   const select = (s: Selection) => useStore.getState().select(s)
+
+  // Furniture can be picked up and slid around right in 3D.
+  const controlsObj = useThree((st) => st.controls) as unknown as OrbitControlsImpl | null
+  const drag = useRef<{ id: string; offset: Vec2; sx: number; sy: number; moved: boolean } | null>(null)
+  const startDrag = (item: Furniture, e: ThreeEvent<PointerEvent>) => {
+    if (walk || e.nativeEvent.button !== 0) return
+    const p = view3dApi.worldAt?.(e.nativeEvent.clientX, e.nativeEvent.clientY)
+    if (!p) return
+    e.stopPropagation()
+    if (controlsObj) controlsObj.enabled = false
+    drag.current = { id: item.id, offset: { x: p.x - item.x, y: p.y - item.y }, sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, moved: false }
+    select({ kind: 'furniture', id: item.id })
+  }
+  useEffect(() => {
+    const move = (ev: PointerEvent) => {
+      const d = drag.current
+      if (!d) return
+      if (!d.moved && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 4) return
+      if (!d.moved) {
+        useStore.getState().begin()
+        d.moved = true
+        gl.domElement.style.cursor = 'grabbing'
+      }
+      const p = view3dApi.worldAt?.(ev.clientX, ev.clientY)
+      const floor = getFloor()
+      const item = floor.furniture.find((f) => f.id === d.id)
+      if (!p || !item) return
+      let next = { x: p.x - d.offset.x, y: p.y - d.offset.y, rotation: item.rotation }
+      if (!ev.altKey && catalogItem(item.type)?.wall) {
+        const sn = snapToWalls(next, item.width, item.depth, item.rotation, computeWalls(floor), 0.3, true)
+        next = { x: sn.x, y: sn.y, rotation: sn.rotation }
+      }
+      liveFloor((f) => {
+        const it = f.furniture.find((x) => x.id === d.id)
+        if (it) Object.assign(it, next)
+      })
+    }
+    const up = () => {
+      const d = drag.current
+      if (!d) return
+      drag.current = null
+      if (controlsObj) controlsObj.enabled = true
+      if (d.moved) useStore.getState().end()
+      gl.domElement.style.cursor = ''
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [controlsObj, gl])
 
   // Raycast helper so the library can drop items straight into 3D.
   useEffect(() => {
@@ -199,6 +267,7 @@ function SceneContents() {
           interactive={f.id === floorId}
           onSelect={(sel) => select(sel)}
           onFloorClick={walk && f.id === floorId ? (p) => window.dispatchEvent(new CustomEvent('hp:walkto', { detail: p })) : undefined}
+          onDragStart={!walk && f.id === floorId ? startDrag : undefined}
         />
       ))}
 
@@ -237,90 +306,110 @@ function RoomPreview({ points, elevation, height, color }: { points: Vec2[]; ele
   )
 }
 
-/** Orbit camera that frames the house and glides between floors. */
+/** Remembers the orbit view across walks and view switches. */
+const orbit: { touched: boolean; saved: { pos: THREE.Vector3; target: THREE.Vector3 } | null } = { touched: false, saved: null }
+if (import.meta.env.DEV) Object.assign(window, { __orbit: orbit })
+
+/**
+ * Orbit camera. Until the user grabs it, it keeps the whole house framed —
+ * gliding as rooms are added or the pane resizes. After that it stays put,
+ * but still follows the active floor up and down.
+ */
 function OrbitRig({ extents, elevation }: { extents: Extents; elevation: number }) {
   const controls = useRef<OrbitControlsImpl>(null)
   const { camera } = useThree()
-  const targetY = useRef(elevation + 1)
-  const framed = useRef(false)
-
   const size = useThree((s) => s.size)
-  const frame = () => {
+  const goal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null)
+  const lastElevation = useRef(elevation)
+  const aspect = size.width / Math.max(1, size.height)
+
+  const framing = () => {
+    const y = elevation + 1
+    return { pos: framePosition(extents, y, aspect), target: new THREE.Vector3(extents.cx, y, extents.cz) }
+  }
+  const frame = (animate: boolean) => {
     const c = controls.current
     if (!c) return
-    const y = elevation + 1
-    c.target.set(extents.cx, y, extents.cz)
-    camera.position.copy(framePosition(extents, y, size.width / Math.max(1, size.height)))
-    targetY.current = y
-    c.update()
+    const f = framing()
+    if (animate) goal.current = f
+    else {
+      goal.current = null
+      camera.position.copy(f.pos)
+      c.target.copy(f.target)
+      c.update()
+    }
   }
 
+  // First mount: restore the last orbit view, or frame the house.
   useEffect(() => {
-    // Restore the orbit view we left when walking, otherwise frame the house.
-    const saved = savedOrbit.current
-    if (saved && controls.current) {
-      camera.position.copy(saved.pos)
-      controls.current.target.copy(saved.target)
-      ;(camera as THREE.PerspectiveCamera).fov = 42
-      camera.updateProjectionMatrix()
+    const pc = camera as THREE.PerspectiveCamera
+    pc.fov = 42
+    pc.updateProjectionMatrix()
+    if (orbit.saved && controls.current) {
+      camera.position.copy(orbit.saved.pos)
+      controls.current.target.copy(orbit.saved.target)
       controls.current.update()
-      framed.current = true
-    } else if (!framed.current) {
-      ;(camera as THREE.PerspectiveCamera).fov = 42
-      camera.updateProjectionMatrix()
-      frame()
-      framed.current = true
-    }
+    } else frame(false)
     const onFrame = () => {
-      touched.current = false
-      frame()
+      orbit.touched = false
+      frame(true)
     }
+    const c = controls.current
+    const onStart = () => {
+      orbit.touched = true
+      goal.current = null
+    }
+    c?.addEventListener('start', onStart)
     window.addEventListener('hp:frame3d', onFrame)
     return () => {
+      c?.removeEventListener('start', onStart)
       window.removeEventListener('hp:frame3d', onFrame)
-      if (controls.current) savedOrbit.current = { pos: camera.position.clone(), target: controls.current.target.clone() }
+      if (controls.current) orbit.saved = { pos: camera.position.clone(), target: controls.current.target.clone() }
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fitNonce = useStore((s) => s.fitNonce)
-  const first = useRef(true)
+  const mounted = useRef(false)
   useEffect(() => {
-    if (first.current) {
-      first.current = false
+    if (!mounted.current) return
+    orbit.touched = false
+    frame(true)
+  }, [fitNonce]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep framing as the house grows or the pane resizes (debounced so a drag
+  // doesn't make the camera swim).
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true
       return
     }
-    touched.current = false
-    frame()
-  }, [fitNonce, extents.size > 6]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (orbit.touched) return
+    const t = setTimeout(() => frame(true), 250)
+    return () => clearTimeout(t)
+  }, [extents.cx, extents.cz, extents.w, extents.d, extents.top, aspect]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Until the user takes the camera, keep the house framed as the pane resizes.
-  const touched = useRef(false)
+  // Follow the active floor.
   useEffect(() => {
-    const c = controls.current
-    if (!c) return
-    const onStart = () => (touched.current = true)
-    c.addEventListener('start', onStart)
-    return () => c.removeEventListener('start', onStart)
-  }, [])
-  useEffect(() => {
-    if (!touched.current && !savedOrbit.current) frame()
-  }, [size.width, size.height]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Glide the orbit target to the active floor.
-  useEffect(() => {
-    targetY.current = elevation + 1
-  }, [elevation])
-
-  useFrame(() => {
-    const c = controls.current
-    if (!c) return
-    const dy = targetY.current - c.target.y
-    if (Math.abs(dy) > 0.001) {
-      const step = dy * 0.12
-      c.target.y += step
-      camera.position.y += step
-      c.update()
+    const dy = elevation - lastElevation.current
+    lastElevation.current = elevation
+    if (!dy) return
+    if (!orbit.touched) frame(true)
+    else {
+      const c = controls.current
+      if (!c) return
+      goal.current = { pos: camera.position.clone().add(new THREE.Vector3(0, dy, 0)), target: c.target.clone().add(new THREE.Vector3(0, dy, 0)) }
     }
+  }, [elevation]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useFrame((_, dt) => {
+    const c = controls.current
+    const g = goal.current
+    if (!c || !g) return
+    const k = 1 - Math.exp(-dt * 7)
+    camera.position.lerp(g.pos, k)
+    c.target.lerp(g.target, k)
+    c.update()
+    if (camera.position.distanceTo(g.pos) < 0.01 && c.target.distanceTo(g.target) < 0.01) goal.current = null
   })
 
   return (
@@ -334,7 +423,6 @@ function OrbitRig({ extents, elevation }: { extents: Extents; elevation: number 
       maxPolarAngle={Math.PI / 2 - 0.04}
       screenSpacePanning
       zoomToCursor
-      target={[extents.cx, elevation + 1, extents.cz]}
     />
   )
 }
@@ -345,22 +433,36 @@ interface Extents {
   size: number
   w: number
   d: number
+  /** Height of the tallest visible wall. */
+  top: number
 }
 
-/** A three-quarter view from the front-left that fits the whole footprint. */
+/**
+ * A three-quarter view from the front-left, pulled back just far enough that
+ * every corner of the building's bounding box fits on screen.
+ */
 function framePosition(e: Extents, targetY: number, aspect: number) {
-  const el = (50 * Math.PI) / 180
-  const v = (42 * Math.PI) / 180
-  const h = 2 * Math.atan(Math.tan(v / 2) * aspect)
-  // Half-extents of the house as seen on screen.
-  const rw = Math.hypot(e.w, e.d) / 2 + 0.6
-  const rv = rw * Math.sin(el) + 1.6 * Math.cos(el)
-  const dist = Math.max(rw / Math.tan(h / 2), rv / Math.tan(v / 2)) * 1.12
+  const el = (48 * Math.PI) / 180
   const az = (32 * Math.PI) / 180
-  return new THREE.Vector3(e.cx - Math.sin(az) * Math.cos(el) * dist, targetY + Math.sin(el) * dist, e.cz + Math.cos(az) * Math.cos(el) * dist)
+  const v = (42 * Math.PI) / 180
+  const tanV = Math.tan(v / 2) * 0.86
+  const tanH = Math.tan(v / 2) * aspect * 0.86
+  // Unit vector from the target toward the camera, and the camera basis.
+  const back = new THREE.Vector3(-Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el))
+  const fwd = back.clone().negate()
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize()
+  const up = new THREE.Vector3().crossVectors(right, fwd)
+  const target = new THREE.Vector3(e.cx, targetY, e.cz)
+  let dist = 4
+  for (const x of [e.cx - e.w / 2, e.cx + e.w / 2])
+    for (const z of [e.cz - e.d / 2, e.cz + e.d / 2])
+      for (const y of [-0.3, e.top]) {
+        const p = new THREE.Vector3(x, y, z).sub(target)
+        const depth = p.dot(fwd)
+        dist = Math.max(dist, Math.abs(p.dot(right)) / tanH - depth, Math.abs(p.dot(up)) / tanV - depth)
+      }
+  return target.clone().addScaledVector(back, dist)
 }
-
-const savedOrbit: { current: { pos: THREE.Vector3; target: THREE.Vector3 } | null } = { current: null }
 
 /** First-person walking: drag to look, WASD / arrows to move, click to go. */
 function WalkControls({ elevation }: { elevation: number }) {

@@ -465,6 +465,22 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.add-floor .floor-main {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  color: var(--muted);
+}
+.add-floor .floor-name {
+  font-weight: 500;
+}
+.add-floor:hover .floor-main {
+  color: var(--accent);
+}
+.floor-glyph.add {
+  border-style: dashed;
+  height: 18px;
+  color: inherit;
+}
 .floor-chev {
   color: var(--accent);
   transition: transform 0.2s;
@@ -1242,6 +1258,23 @@ kbd {
   background: var(--accent);
   color: #fff;
   box-shadow: none;
+}
+.scene-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--faint);
+  pointer-events: none;
+  text-align: center;
+  padding: 24px;
+}
+.scene-empty p {
+  margin: 0;
+  font-size: 13px;
 }
 .walk-hint {
   position: absolute;

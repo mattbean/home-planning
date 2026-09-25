@@ -30,8 +30,11 @@ export function snapToWalls(p: Vec2, w: number, d: number, rotation: number, wal
     // current extent perpendicular to the wall.
     const extent = orient ? d / 2 : halfExtent(w, d, rotation, n)
     const target = wall.thickness / 2 + extent
+    // Catch items whose back edge is near the wall — or already poking
+    // through it, which is how people naturally drop big things.
+    if (distance > target + reach) continue
     const err = Math.abs(distance - target)
-    if (err <= reach && (!best || err < best.err)) best = { wall, err, n, foot: add(wall.a, scale(dir, s)), dir, target }
+    if (!best || err < best.err) best = { wall, err, n, foot: add(wall.a, scale(dir, s)), dir, target }
   }
   if (!best) return { x: p.x, y: p.y, rotation }
 

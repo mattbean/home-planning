@@ -41,15 +41,30 @@ interface Props {
   ghost?: boolean
   accent?: string
   onSelect?: (e: ThreeEvent<MouseEvent>) => void
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
 }
 
-export const Furniture3D = memo(function Furniture3D({ item, height, elevation, selected, ghost, accent = '#E5573F', onSelect }: Props) {
+export const Furniture3D = memo(function Furniture3D({ item, height, elevation, selected, ghost, accent = '#E5573F', onSelect, onPointerDown }: Props) {
   const parts = useMemo(
     () => partsFor(item.type, item.width, item.depth, height, item.color ?? '#999'),
     [item.type, item.width, item.depth, height, item.color],
   )
   return (
-    <group position={[item.x, elevation, item.y]} rotation={[0, (-item.rotation * Math.PI) / 180, 0]} onClick={onSelect}>
+    <group
+      position={[item.x, elevation, item.y]}
+      rotation={[0, (-item.rotation * Math.PI) / 180, 0]}
+      onClick={onSelect}
+      onPointerDown={onPointerDown}
+      onPointerOver={onPointerDown ? (e) => {
+        e.stopPropagation()
+        const el = (e.nativeEvent.target as HTMLElement)
+        if (el && !el.style.cursor) el.style.cursor = 'grab'
+      } : undefined}
+      onPointerOut={onPointerDown ? (e) => {
+        const el = (e.nativeEvent.target as HTMLElement)
+        if (el && el.style.cursor === 'grab') el.style.cursor = ''
+      } : undefined}
+    >
       {parts.map((p, i) => (
         <PartMesh key={i} part={p} ghost={ghost} />
       ))}
