@@ -4,6 +4,7 @@ import type { Floor, OpeningType, Project, Selection, Tool, Units, ViewMode } fr
 import { defaultCeiling } from '../lib/units'
 import { sampleProject } from './sample'
 import { deletePlan as removeStoredPlan, listPlans, loadInitial, loadPlan, savePlan, setCurrentPlan } from '../lib/storage'
+import { onDiskStatus } from '../lib/disk'
 
 export type Placement =
   | { kind: 'furniture'; type: string }
@@ -51,6 +52,8 @@ interface AppState {
   hoverId: string | null
   /** The open plan is the untouched sample home (shows a "start your own" banner). */
   demo: boolean
+  /** Why the latest save to disk failed (Mac app only); null while saves work. */
+  saveError: string | null
 }
 
 interface Actions {
@@ -119,6 +122,7 @@ export const useStore = create<AppState & Actions>((set, get) => ({
   shortcutsOpen: false,
   hoverId: null,
   demo: !loaded,
+  saveError: null,
 
   commit: (recipe) => {
     const prev = get().project
@@ -136,10 +140,12 @@ export const useStore = create<AppState & Actions>((set, get) => ({
     const base = gestureBase
     gestureBase = null
     if (base && base !== get().project) set({ past: [...get().past.slice(-HISTORY), base], future: [] })
+    flushSave()
   },
   cancelGesture: () => {
     if (gestureBase) set({ project: gestureBase })
     gestureBase = null
+    flushSave()
   },
   undo: () => {
     if (gestureBase) return
@@ -282,7 +288,20 @@ useStore.subscribe((s, prev) => {
   if (s.project === prev.project || s.planId !== prev.planId) return
   pending = { id: s.planId, project: s.project }
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(flushSave, 400)
+  // Each change is saved right away: quitting the Mac app gives the page no
+  // chance to save. A drag changes the plan every frame, so it saves when it
+  // ends (or after a pause, in case it never ends cleanly).
+  if (gestureActive()) saveTimer = setTimeout(flushSave, 400)
+  else flushSave()
+})
+onDiskStatus((status) => {
+  const was = useStore.getState().saveError
+  if (status.ok) {
+    if (was) useStore.setState({ saveError: null })
+    return
+  }
+  useStore.setState({ saveError: status.message })
+  if (!was) useStore.getState().toastMsg("Couldn't save your plan to disk. Your latest changes aren't safe yet.")
 })
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', flushSave)
 // A brand-new visitor's first plan is saved as soon as they change anything.

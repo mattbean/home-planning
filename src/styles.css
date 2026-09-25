@@ -230,6 +230,10 @@ kbd {
   font-size: 12px;
   white-space: nowrap;
 }
+.saved.failed {
+  color: var(--danger);
+  font-weight: 600;
+}
 .tb-center {
   display: flex;
   justify-content: center;

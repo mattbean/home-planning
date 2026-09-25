@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Map as MapIcon, Menu, Moon, Redo2, Sparkles, Sun, SunMoon, Undo2 } from 'lucide-react'
+import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Map as MapIcon, Menu, Moon, Redo2, Sparkles, Sun, SunMoon, TriangleAlert, Undo2 } from 'lucide-react'
 import type { ViewMode } from '../store/types'
 import { newProject, useStore } from '../store/store'
 import { listPlans, loadPlan, slug, timeAgo, validate } from '../lib/storage'
 import { saveFile } from '../lib/host'
+import { isTauri } from '@tauri-apps/api/core'
 import { area } from '../lib/geometry'
 import { formatArea } from '../lib/units'
 import { getThemePref, setThemePref, useTheme, type ThemePref } from '../lib/theme'
@@ -78,9 +79,16 @@ export function TopBar() {
 
 function SavedBadge() {
   const past = useStore((s) => s.past.length)
+  const error = useStore((s) => s.saveError)
+  if (error)
+    return (
+      <span className="saved failed" title={`${error}\nRoomy tries again with your next change.`}>
+        <TriangleAlert size={13} /> Not saved
+      </span>
+    )
   if (!past) return null
   return (
-    <span className="saved" title="Your plan is saved in this browser automatically">
+    <span className="saved" title={isTauri() ? 'Saved on this Mac automatically, in ~/Library/Application Support/com.mattbean.roomy/Plans' : 'Your plan is saved in this browser automatically'}>
       <Check size={13} /> Saved
     </span>
   )
