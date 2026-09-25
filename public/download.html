@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Download Roomy for Mac: plan your home in 2D and 3D, with your plans saved as files on your Mac." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3.5 10.2 12 3.5l8.5 6.7V20a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5v-9.8Z' fill='%23E5573F'/%3E%3Cpath d='M9 20.5v-5.5h6v5.5' stroke='%23fff' stroke-width='1.8' fill='none'/%3E%3C/svg%3E" />
+    <title>Download Roomy for Mac</title>
+    <style>
+      :root {
+        --bg: #f3f2ef;
+        --panel: #ffffff;
+        --text: #1e1f22;
+        --muted: #6c6f76;
+        --line: rgba(24, 22, 20, 0.08);
+        --accent: #e5573f;
+        --accent-2: #d2482f;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141517;
+          --panel: #1e1f22;
+          --text: #f1f0ed;
+          --muted: #a3a6ac;
+          --line: rgba(255, 255, 255, 0.07);
+          --accent: #ff7a63;
+          --accent-2: #ff8f7c;
+          color-scheme: dark;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 72px 16px 56px;
+      }
+      .hero {
+        text-align: center;
+      }
+      .hero img {
+        width: 112px;
+        height: 112px;
+      }
+      h1 {
+        font-size: 30px;
+        letter-spacing: -0.02em;
+        margin: 10px 0 6px;
+      }
+      .lede {
+        color: var(--muted);
+        font-size: 16.5px;
+        margin: 0 auto 26px;
+        max-width: 420px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        background: var(--accent);
+        color: #fff;
+        text-decoration: none;
+        font-weight: 650;
+        font-size: 16px;
+        padding: 13px 24px;
+        border-radius: 12px;
+        transition: background 0.15s, transform 0.1s;
+      }
+      .btn:hover {
+        background: var(--accent-2);
+      }
+      .btn:active {
+        transform: scale(0.98);
+      }
+      .btn[aria-disabled='true'] {
+        opacity: 0.5;
+        pointer-events: none;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 12px 0 0;
+        min-height: 1.5em;
+      }
+      section {
+        margin-top: 44px;
+        background: var(--panel);
+        border-radius: 16px;
+        box-shadow: 0 0 0 1px var(--line);
+        padding: 20px 22px 8px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      ol {
+        margin: 0;
+        padding-left: 20px;
+      }
+      li {
+        margin-bottom: 12px;
+      }
+      li span {
+        color: var(--muted);
+      }
+      .alt {
+        text-align: center;
+        margin-top: 28px;
+        font-size: 14px;
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="hero">
+        <img src="roomy-icon.png" alt="" width="112" height="112" />
+        <h1>Roomy for Mac</h1>
+        <p class="lede">Plan your home in 2D and 3D. Your plans are saved as files on your Mac, and Roomy updates itself.</p>
+        <a class="btn" id="download" href="/download/mac">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" /></svg>
+          Download for Mac
+        </a>
+        <p class="meta" id="meta">For Macs with Apple silicon, on macOS 13 or later.</p>
+      </div>
+
+      <section>
+        <h2>Install</h2>
+        <ol>
+          <li>Open the downloaded disk image and drag <strong>Roomy</strong> into <strong>Applications</strong>.</li>
+          <li>
+            Open Roomy. <span>The first time, macOS may say it can’t check Roomy for malicious software. Click <strong>Done</strong>, open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong> next to Roomy.</span>
+          </li>
+          <li>After that, Roomy opens normally and offers each new version in its top bar.</li>
+        </ol>
+      </section>
+
+      <p class="alt"><a href="/">Or use Roomy in your browser</a></p>
+    </main>
+    <script>
+      // Shows the current version, or turns the button off before the first release.
+      fetch('/updates/latest.json')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((m) => {
+          const meta = document.getElementById('meta')
+          if (!m) {
+            document.getElementById('download').setAttribute('aria-disabled', 'true')
+            meta.textContent = 'Coming soon.'
+            return
+          }
+          const date = new Date(m.pub_date).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
+          meta.textContent = 'Version ' + m.version + ' · ' + date + ' · Apple silicon, macOS 13 or later'
+        })
+        .catch(() => {})
+    </script>
+  </body>
+</html>

@@ -45,6 +45,9 @@ function enqueue(task: () => Promise<unknown>) {
       ),
   )
 }
+/** Resolves once every write so far has reached disk (or failed). */
+export const flushDisk = () => queue
+
 const saveToDisk = (id: string, p: Project, updated: number) => enqueue(() => invoke('save_plan', { id, json: JSON.stringify(p), updated }))
 
 /** Loads the plan files into the cache and sends every later change to disk. Must run before the store loads. */

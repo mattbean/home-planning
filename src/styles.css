@@ -1709,3 +1709,20 @@ kbd {
   padding: 24px;
   text-align: center;
 }
+
+/* ── Mac app update ─────────────────────────────────────────────────────── */
+.update-btn {
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.update-btn:disabled {
+  opacity: 0.8;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

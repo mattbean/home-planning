@@ -32,11 +32,28 @@ npm run app        # open the app in development, with hot reload
 npm run app:build  # src-tauri/target/release/bundle/macos/Roomy.app and bundle/dmg/Roomy_<version>_aarch64.dmg
 ```
 
-Each plan is a file in `~/Library/Application Support/com.mattbean.roomy/Plans/`, in the same format as "Save to file". Every change is written right away (a drag when it ends), through a temporary file, so quitting or a crash can't lose the last edit or leave half a plan. Deleted plans move to `Plans/Deleted/`. WebKit's localStorage is only a cache that the files refill on each launch. The folder is named after the app identifier, so don't change the identifier in `src-tauri/tauri.conf.json`. "Save to file" and the image exports open the native save dialog. The build is ad-hoc signed, which is enough to run it on the Mac that built it. To give it to other people it must be signed with a Developer ID and notarized by Apple.
+Each plan is a file in `~/Library/Application Support/com.mattbean.roomy/Plans/`, in the same format as "Save to file". Every change is written right away (a drag when it ends), through a temporary file, so quitting or a crash can't lose the last edit or leave half a plan. Deleted plans move to `Plans/Deleted/`. WebKit's localStorage is only a cache that the files refill on each launch. The folder is named after the app identifier, so don't change the identifier in `src-tauri/tauri.conf.json`. "Save to file" and the image exports open the native save dialog. The build is ad-hoc signed, which is enough to run it on the Mac that built it. Other people can install it from the download page, but macOS asks them to allow it once in System Settings → Privacy & Security; signing with a Developer ID and notarizing with Apple removes that step.
 
-It's live at https://roomy-production-fdc4.up.railway.app, hosted on [Railway](https://railway.com). Every push to `main` deploys once CI passes. Railpack detects the Vite app, runs `npm run build` and serves `dist/` with Caddy, and `Caddyfile.template` adds long-lived caching for the hashed files in `dist/assets/`.
+### Releasing
 
-The Railway project is defined in `.railway/railway.ts`. Railway doesn't read that file on deploy, so after you change it run `railway config plan` to preview and `railway config apply` to apply.
+```bash
+# bump "version" in package.json, commit, then:
+npm run release -- "What changed, in a sentence"
+```
+
+This builds the app, signs the update with the key in `~/.tauri/roomy-updater.key` (password in the login Keychain as "Roomy updater key password"), uploads the `.dmg` and the update to the bucket, publishes `latest.json`, and tags the commit `v<version>`. Installed apps check for updates a few seconds after they open and offer an "Update to …" button; the menu also has "Check for updates…".
+
+Keep a copy of the key and its password somewhere safe, such as a password manager. Installed apps only accept updates signed with that key, so without it they can't be updated and everyone would have to reinstall.
+
+It's live at https://roomy-production-fdc4.up.railway.app, hosted on [Railway](https://railway.com). Every push to `main` deploys once CI passes. Railpack runs `npm run build`, then `npm start` runs `server/index.ts`, a small [Hono](https://hono.dev) server that Node runs directly (no build step). It serves:
+
+- `/`: the web app, with long-lived caching for the hashed files in `dist/assets/`
+- `/download`: the Mac app's download page, and `/download/mac` for the latest `.dmg`
+- `/updates/latest.json` and `/updates/releases/…`: the feed the Mac app updates from
+
+Release files live in a private Railway bucket (`releases`). The server hands out links to them that expire after 10 minutes.
+
+The Railway project (the site and the bucket) is defined in `.railway/railway.ts`. Railway doesn't read that file on deploy, so after you change it run `railway config plan` to preview and `railway config apply` to apply.
 
 ## How it's built
 

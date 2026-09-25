@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { produce } from 'immer'
+import type { Update } from '@tauri-apps/plugin-updater'
 import type { Floor, OpeningType, Project, Selection, Tool, Units, ViewMode } from './types'
 import { defaultCeiling } from '../lib/units'
 import { sampleProject } from './sample'
@@ -54,6 +55,8 @@ interface AppState {
   demo: boolean
   /** Why the latest save to disk failed (Mac app only); null while saves work. */
   saveError: string | null
+  /** A newer version of the Mac app, ready to install. */
+  update: Update | null
 }
 
 interface Actions {
@@ -123,6 +126,7 @@ export const useStore = create<AppState & Actions>((set, get) => ({
   hoverId: null,
   demo: !loaded,
   saveError: null,
+  update: null,
 
   commit: (recipe) => {
     const prev = get().project
