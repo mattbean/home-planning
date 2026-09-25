@@ -800,10 +800,13 @@ export function PlanView() {
 
   return (
     <div className="plan" ref={wrapRef} data-testid="plan">
+      {/* Without geometricPrecision, WebKit (the Mac app) picks the system font's cut for the
+          Retina pixel size, so a 13px label gets the narrower, lighter Display cut Chrome doesn't use. */}
       <svg
         ref={svgRef}
         width={size.w}
         height={size.h}
+        textRendering="geometricPrecision"
         style={{ cursor: cursorStyle, background: pal.paper, touchAction: 'none' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
