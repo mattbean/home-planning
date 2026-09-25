@@ -128,6 +128,79 @@ describe('doors and windows', () => {
   })
 })
 
+describe('fixes from review', () => {
+  it('puts a door onto a deck in the house wall the deck touches', () => {
+    const p = empty()
+    m.addRoom(p, { name: 'Living', kind: 'living', width: 16, depth: 14 })
+    m.addRoom(p, { name: 'Deck', kind: 'outdoor', width: 16, depth: 10, next_to: 'Living', side: 'north' })
+    const o = m.addDoor(p, { between: ['Living', 'Deck'], type: 'slider' })
+    expect(o.y).toBeCloseTo(0)
+    expect(errors(p).some((e) => /no way into the house/.test(e))).toBe(false)
+    expect(m.addDoor(p, { between: ['Living', 'Deck'], floor: 1, at: 0.9 }).type).toBe('door')
+  })
+
+  it('moves outside doors and windows with a room, and drops doors to rooms it left', () => {
+    const p = empty()
+    m.addRoom(p, { name: 'Living', kind: 'living', width: 16, depth: 14 })
+    m.addRoom(p, { name: 'Kitchen', kind: 'kitchen', width: 12, depth: 14, next_to: 'Living', side: 'east' })
+    m.addDoor(p, { between: ['Living', 'Kitchen'] })
+    const [w] = m.addWindows(p, { room: 'Kitchen', side: 'north' })
+    const wx = w.x
+    const { removed } = m.updateRoom(p, { room: 'Kitchen', x: 30 })
+    expect(removed).toEqual(['the door to Living'])
+    expect(p.floors[0].openings.filter((o) => o.type === 'door')).toHaveLength(0)
+    m.settle(p)
+    const moved = p.floors[0].openings.find((o) => o.type === 'window')!
+    expect(moved.x).toBeCloseTo(wx + 14 * FT)
+    expect(moved.y).toBeCloseTo(0)
+    // Growing the room south carries its south windows along.
+    const [s] = m.addWindows(p, { room: 'Kitchen', side: 'south' })
+    m.updateRoom(p, { room: 'Kitchen', depth: 18 })
+    m.settle(p)
+    expect(p.floors[0].openings.find((o) => o.id === s.id)!.y).toBeCloseTo(18 * FT)
+  })
+
+  it('refuses rooms that are far too big, which is usually a unit mix-up', () => {
+    const q = empty('metric')
+    expect(() => m.addRoom(q, { name: 'Oops', width: 4000, depth: 3 })).toThrow(/far bigger than a house.*meters/)
+  })
+
+  it('skips wall pieces too short for a window', () => {
+    const p = empty()
+    m.addRoom(p, { name: 'Living', kind: 'living', width: 16, depth: 14 })
+    m.addRoom(p, { name: 'Nook', width: 15.5, depth: 6, next_to: 'Living', side: 'north' })
+    // Living's north side is now Nook plus a 6" sliver of outside wall.
+    expect(() => m.addWindows(p, { room: 'Living', side: 'north' })).toThrow(/long enough for a window/)
+  })
+
+  it('refuses to write over a plan that changed since it was read', async () => {
+    const store = await import('./store')
+    const id = store.createPlan({ ...empty(), name: 'Race' })
+    const first = store.readPlan(id)
+    await new Promise((r) => setTimeout(r, 5))
+    store.writePlan(id, { ...first.project, name: 'The app saved' })
+    expect(() => store.writePlan(id, { ...first.project, name: 'Stale' }, first.version)).toThrow(store.Conflict)
+    expect(store.readPlan(id).project.name).toBe('The app saved')
+    expect(() => store.revertPlan(id, '../../x')).toThrow(/No version/)
+  })
+
+  it('takes the lock the app uses, and a stale one', async () => {
+    const store = await import('./store')
+    const { closeSync, openSync, utimesSync, existsSync } = await import('node:fs')
+    const id = store.createPlan({ ...empty(), name: 'Locked' })
+    const lock = join(dir, `${id}.lock`)
+    closeSync(openSync(lock, 'w'))
+    const old = new Date(Date.now() - 11_000)
+    utimesSync(lock, old, old)
+    store.writePlan(id, { ...empty(), name: 'After a crash' })
+    expect(existsSync(lock)).toBe(false)
+    // Each write moves the file's time forward, even within one millisecond.
+    const a = store.readPlan(id).version!
+    store.writePlan(id, { ...empty(), name: 'Again' })
+    expect(store.readPlan(id).version!).toBeGreaterThan(a)
+  })
+})
+
 describe('furniture', () => {
   it('places wall pieces with their back to the wall', () => {
     const p = empty()

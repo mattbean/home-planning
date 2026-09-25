@@ -299,14 +299,21 @@ function garage(c: Ctx) {
   const front: Side = doors[0]?.side ?? (c.b.maxX - c.b.minX >= c.b.maxY - c.b.minY ? 'south' : 'east')
   const across = sideLength(c.b, front)
   const n = Math.max(1, Math.floor(across / (car.width + 1.1)))
-  const back = 1.1
+  const deep = front === 'north' || front === 'south' ? c.b.maxY - c.b.minY : c.b.maxX - c.b.minX
+  // How far each car's center sits from the back wall: best with a walkway
+  // behind it, else centered, else close to the back (clear of doors in front).
+  const insets = [1.1 + car.depth / 2 + 0.08, deep / 2, car.depth / 2 + 0.1]
   for (let i = 0; i < n; i++) {
     const k = (i + 0.5) / n
-    const along = (front === 'north' || front === 'south' ? c.b.minX : c.b.minY) + across * k
-    const inset = back + car.depth / 2 + 0.08
-    const x = front === 'east' ? c.b.minX + inset : front === 'west' ? c.b.maxX - inset : along
-    const y = front === 'south' ? c.b.minY + inset : front === 'north' ? c.b.maxY - inset : along
-    at(c, 'car', x, y, front === 'north' || front === 'south' ? 0 : 90)
+    // Each car may also shift up to half a meter toward the middle to clear a door.
+    const toMiddle = k < 0.5 ? 1 : k > 0.5 ? -1 : 0
+    placing: for (const shift of [0, 0.25, 0.5])
+      for (const inset of insets) {
+        const along = (front === 'north' || front === 'south' ? c.b.minX : c.b.minY) + across * k + shift * toMiddle
+        const x = front === 'east' ? c.b.minX + inset : front === 'west' ? c.b.maxX - inset : along
+        const y = front === 'south' ? c.b.minY + inset : front === 'north' ? c.b.maxY - inset : along
+        if (at(c, 'car', x, y, front === 'north' || front === 'south' ? 0 : 90)) break placing
+      }
   }
 }
 

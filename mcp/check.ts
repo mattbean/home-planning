@@ -27,9 +27,15 @@ function overlapArea(a: Room, b: Room) {
   const y0 = Math.max(A.minY, B.minY)
   const y1 = Math.min(A.maxY, B.maxY)
   if (x1 - x0 < 0.05 || y1 - y0 < 0.05) return 0
+  // At most about 300 × 300 samples, however big the rooms.
+  const step = Math.max(0.1, Math.max(x1 - x0, y1 - y0) / 300)
   let n = 0
-  for (let x = x0 + 0.05; x < x1; x += 0.1) for (let y = y0 + 0.05; y < y1; y += 0.1) if (pointInPolygon({ x, y }, a.points) && pointInPolygon({ x, y }, b.points)) n++
-  return n * 0.01
+  for (let i = 0; x0 + (i + 0.5) * step < x1; i++)
+    for (let j = 0; y0 + (j + 0.5) * step < y1; j++) {
+      const q = { x: x0 + (i + 0.5) * step, y: y0 + (j + 0.5) * step }
+      if (pointInPolygon(q, a.points) && pointInPolygon(q, b.points)) n++
+    }
+  return n * step * step
 }
 
 const roomAt = (floor: Floor, x: number, y: number) => floor.rooms.find((r) => pointInPolygon({ x, y }, r.points))

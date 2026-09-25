@@ -5,3 +5,4 @@ dist
 dist-single
 dist-mcp
 eval-results
+.claude/worktrees

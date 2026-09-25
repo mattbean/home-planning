@@ -14,7 +14,7 @@ const [{ default: App }, { ErrorBoundary }, { useStore }] = await Promise.all([
 
 // Claude's edits (through the MCP server) show up live.
 void watchDisk({
-  changed: (id, project) => useStore.getState().applyExternalPlan(id, project),
+  changed: (id, project, fromConflict) => useStore.getState().applyExternalPlan(id, project, fromConflict),
   open: (id) => (useStore.getState().planId === id ? undefined : useStore.getState().openPlan(id)),
 })
 

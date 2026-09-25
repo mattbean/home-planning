@@ -18,7 +18,11 @@ function init() {
   // Next to the bundled server, or in node_modules when run from source.
   const wasm = [join(here, 'resvg.wasm'), join(here, '..', 'node_modules', '@resvg', 'resvg-wasm', 'index_bg.wasm')].find(existsSync)
   if (!wasm) throw new Error('resvg.wasm is missing next to the Roomy MCP server')
-  ready ??= initWasm(readFileSync(wasm))
+  // A failed start is retried next time rather than remembered.
+  ready ??= initWasm(readFileSync(wasm)).catch((e) => {
+    ready = null
+    throw e
+  })
   return ready
 }
 
@@ -46,9 +50,16 @@ export async function renderFloor(project: Project, floor: Floor): Promise<Uint8
   await init()
   const pts = [...floor.rooms.flatMap((r) => r.points), ...floor.furniture.map((f) => ({ x: f.x, y: f.y }))]
   const b = bounds(pts.length ? pts : [{ x: 0, y: 0 }, { x: 4, y: 4 }])
-  const zoom = Math.max(25, Math.min(90, 1300 / Math.max(b.maxX - b.minX, b.maxY - b.minY, 1)))
+  const zoom = Math.max(2, Math.min(90, 1300 / Math.max(b.maxX - b.minX, b.maxY - b.minY, 1)))
   const svg = unscaleStrokes(planSVG(project, floor, zoom, 48), zoom)
   const fontList = fontBuffers()
   const resvg = new Resvg(svg, { font: { fontBuffers: fontList, defaultFontFamily: 'Arial', sansSerifFamily: 'Arial', loadSystemFonts: false } })
-  return resvg.render().asPng()
+  // WebAssembly memory isn't garbage-collected: free each image when done.
+  const image = resvg.render()
+  try {
+    return image.asPng()
+  } finally {
+    image.free()
+    resvg.free()
+  }
 }

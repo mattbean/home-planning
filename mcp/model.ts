@@ -5,7 +5,7 @@
  */
 import type { Floor, Furniture, Opening, OpeningType, Project, Room, RoomKind, Units, Vec2 } from '../src/store/types'
 import { computeWalls, isOnWall, type Wall } from '../src/lib/walls'
-import { area, bounds, dist, isAxisRect, lerp, norm, rectCorners, rectPoints, snapTo, sub, type Box } from '../src/lib/geometry'
+import { area, bounds, dist, isAxisRect, lerp, norm, pointInPolygon, rectCorners, rectPoints, snapTo, sub, type Box } from '../src/lib/geometry'
 import { newFurniture, newOpening, newRoom, openingDefaults, uid } from '../src/lib/factory'
 import { deleteRoom, reconcileOpenings } from '../src/lib/ops'
 import { catalogItem } from '../src/lib/catalog'
@@ -41,6 +41,12 @@ export const toUnits = (m: number, units: Units) => Math.round((m / unitSize(uni
 // sums of converted feet from drifting apart by a hair.
 const tidy = (m: number) => Math.round(m * 10000) / 10000
 
+/** Catches unit mix-ups (4000 instead of 40) before they make a room the size of a town. */
+function checkSize(name: string, units: Units, w: number, d: number, at: Vec2) {
+  if (w > 150 || d > 150) throw new EditError(`"${name}" would be ${Math.round(Math.max(w, d))} m across, far bigger than a house. This plan is in ${unitName(units)}; check the numbers.`)
+  if (Math.abs(at.x) > 1000 || Math.abs(at.y) > 1000) throw new EditError(`"${name}" would be more than 1 km from the rest of the plan. This plan is in ${unitName(units)}; check the numbers.`)
+}
+
 // ── Finding things ─────────────────────────────────────────────────────────
 
 export function findFloor(p: Project, ref?: string | number): Floor {
@@ -63,12 +69,17 @@ export function findRoom(floor: Floor, ref: string): Room {
 
 export const box = (room: Room): Box => bounds(room.points)
 
-/** Which compass side of `room` a wall is on, judged by the wall's outward direction. */
-export function wallSide(w: Wall, room: Room): Side | null {
+/** The direction pointing out of `room` through wall `w`. */
+function outward(w: Wall, room: Room): Vec2 {
   // computeWalls puts the wall's left room on the side of perp(d) = (d.y, -d.x).
   const d = norm(sub(w.b, w.a))
   const left = { x: d.y, y: -d.x }
-  const out = w.left === room ? { x: -left.x, y: -left.y } : left
+  return w.left === room ? { x: -left.x, y: -left.y } : left
+}
+
+/** Which compass side of `room` a wall is on, judged by the wall's outward direction. */
+export function wallSide(w: Wall, room: Room): Side | null {
+  const out = outward(w, room)
   if (out.y < -0.7) return 'north'
   if (out.y > 0.7) return 'south'
   if (out.x > 0.7) return 'east'
@@ -137,6 +148,7 @@ export function addRoom(p: Project, op: AddRoom): Room {
   const d = toMeters(op.depth, p.units, 'depth')
   if (w < 0.5 || d < 0.5) throw new EditError(`"${op.name}" is too small; rooms need at least 0.5 m (1'8") each way.`)
   const at = placeRect(p, floor, op, w, d)
+  checkSize(op.name, p.units, w, d, at)
   const room = newRoom(rectPoints(tidy(at.x), tidy(at.y), tidy(at.x + w), tidy(at.y + d)), op.kind ?? 'other', uniqueName(floor, op.name))
   if (op.ceiling != null) room.ceilingHeight = toMeters(op.ceiling, p.units, 'ceiling')
   floor.rooms.push(room)
@@ -148,6 +160,8 @@ export function addRoomShape(p: Project, op: { name: string; kind?: RoomKind; fl
   if (op.points.length < 3) throw new EditError('A room shape needs at least 3 corners.')
   const pts = op.points.map(([x, y]) => ({ x: tidy(toMeters(x, p.units, 'x')), y: tidy(toMeters(y, p.units, 'y')) }))
   if (area(pts) < 0.25) throw new EditError(`"${op.name}" has almost no area. Check its corners.`)
+  const pb = bounds(pts)
+  checkSize(op.name, p.units, pb.maxX - pb.minX, pb.maxY - pb.minY, { x: pb.minX, y: pb.minY })
   const room = newRoom(pts, op.kind ?? 'other', uniqueName(floor, op.name))
   floor.rooms.push(room)
   return room
@@ -156,9 +170,10 @@ export function addRoomShape(p: Project, op: { name: string; kind?: RoomKind; fl
 export function updateRoom(
   p: Project,
   op: { room: string; floor?: string | number; name?: string; kind?: RoomKind; width?: number | string; depth?: number | string; x?: number | string; y?: number | string; ceiling?: number | string | null },
-) {
+): { room: Room; removed: string[] } {
   const floor = findFloor(p, op.floor)
   const room = findRoom(floor, op.room)
+  const removed: string[] = []
   if (op.name) room.name = uniqueName(floor, op.name, room)
   if (op.kind) {
     room.kind = op.kind
@@ -172,23 +187,42 @@ export function updateRoom(
     const y = op.y != null ? toMeters(op.y, p.units, 'y') : b.minY
     const w = op.width != null ? toMeters(op.width, p.units, 'width') : b.maxX - b.minX
     const d = op.depth != null ? toMeters(op.depth, p.units, 'depth') : b.maxY - b.minY
-    const moved = { x: x - b.minX, y: y - b.minY }
+    checkSize(room.name, p.units, w, d, { x, y })
+    // The room's doors and windows, and who is on the other side of each.
+    const attached = wallsOf(computeWalls(floor), room).flatMap((wall) =>
+      floor.openings.filter((o) => isOnWall(o, wall)).map((o) => ({ o, side: wallSide(wall, room), other: wall.left === room ? wall.right : wall.left })),
+    )
+    const inside = floor.furniture.filter((f) => pointInPolygon(f, room.points))
     room.points = rectPoints(tidy(x), tidy(y), tidy(x + w), tidy(y + d))
+    const nb = box(room)
+    const dx = nb.minX - b.minX
+    const dy = nb.minY - b.minY
     // Furniture moves with its room.
-    for (const f of floor.furniture) if (inRoom(f, room, b)) Object.assign(f, { x: f.x + moved.x, y: f.y + moved.y })
+    for (const f of inside) Object.assign(f, { x: f.x + dx, y: f.y + dy })
+    // Outside doors and windows follow their wall, and slide along with the room.
+    for (const { o, side, other } of attached) {
+      if (other || !side) continue
+      const shift =
+        side === 'north' ? { x: dx, y: nb.minY - b.minY } : side === 'south' ? { x: dx, y: nb.maxY - b.maxY } : side === 'west' ? { x: nb.minX - b.minX, y: dy } : { x: nb.maxX - b.maxX, y: dy }
+      o.x += shift.x
+      o.y += shift.y
+    }
+    // A door to another room survives only if the two still share a wall.
+    const walls = computeWalls(floor)
+    for (const { o, other } of attached) {
+      if (!other || walls.some((wall) => (wall.left === room && wall.right === other) || (wall.right === room && wall.left === other))) continue
+      floor.openings = floor.openings.filter((x) => x !== o)
+      removed.push(`the ${o.type === 'opening' ? 'opening' : o.type} to ${other.name}`)
+    }
   }
-  return room
+  return { room, removed }
 }
 
 export function removeRoom(p: Project, op: { room: string; floor?: string | number }) {
   const floor = findFloor(p, op.floor)
-  const room = findRoom(floor, op.room)
-  const b = box(room)
-  floor.furniture = floor.furniture.filter((f) => !inRoom(f, room, b))
-  deleteRoom(floor, room.id)
+  // Roomy's own delete, which also removes the furniture inside it.
+  deleteRoom(floor, findRoom(floor, op.room).id)
 }
-
-const inRoom = (f: Furniture, _room: Room, b: Box) => f.x >= b.minX - 1e-6 && f.x <= b.maxX + 1e-6 && f.y >= b.minY - 1e-6 && f.y <= b.maxY + 1e-6
 
 // ── Floors ─────────────────────────────────────────────────────────────────
 
@@ -253,6 +287,13 @@ function freeSpot(w: Wall, floor: Floor, width: number, t: number): number | nul
   return null
 }
 
+/** Whether just outside `house` through wall `w` is inside `deck`. */
+function touches(w: Wall, house: Room, deck: Room) {
+  const out = outward(w, house)
+  const mid = lerp(w.a, w.b, 0.5)
+  return pointInPolygon({ x: mid.x + out.x * 0.2, y: mid.y + out.y * 0.2 }, deck.points)
+}
+
 function sharedWalls(floor: Floor, a: Room, b: Room) {
   return computeWalls(floor)
     .filter((w) => (w.left === a && w.right === b) || (w.left === b && w.right === a))
@@ -282,9 +323,20 @@ export function addDoor(p: Project, op: AddDoor): Opening {
   let into: Room | undefined
   if (op.between) {
     const [a, b] = op.between.map((r) => findRoom(floor, r))
-    wall = sharedWalls(floor, a, b)[0]
-    if (!wall) throw new EditError(`"${a.name}" and "${b.name}" don't share a wall. Put a hallway between them, or move one next to the other.`)
-    into = b
+    if (a.kind === 'outdoor' && b.kind === 'outdoor') throw new EditError(`"${a.name}" and "${b.name}" are both outdoors; they need no door.`)
+    if (a.kind === 'outdoor' || b.kind === 'outdoor') {
+      // Decks have no walls: the door goes in the house wall the deck touches.
+      const [house, deck] = a.kind === 'outdoor' ? [b, a] : [a, b]
+      wall = wallsOf(computeWalls(floor), house)
+        .filter((w) => w.exterior && touches(w, house, deck))
+        .sort((x, y) => dist(y.a, y.b) - dist(x.a, x.b))[0]
+      if (!wall) throw new EditError(`"${deck.name}" doesn't touch an outside wall of "${house.name}". Place it with next_to: "${house.name}".`)
+      into = house
+    } else {
+      wall = sharedWalls(floor, a, b)[0]
+      if (!wall) throw new EditError(`"${a.name}" and "${b.name}" don't share a wall. Put a hallway between them, or move one next to the other.`)
+      into = b
+    }
   } else if (op.room && op.side) {
     const room = findRoom(floor, op.room)
     const candidates = wallsOf(computeWalls(floor), room)
@@ -311,8 +363,9 @@ export function addWindows(
 ): Opening[] {
   const floor = findFloor(p, op.floor)
   const room = findRoom(floor, op.room)
-  const walls = wallsOf(computeWalls(floor), room).filter((w) => w.exterior && wallSide(w, room) === op.side)
-  if (!walls.length) throw new EditError(`"${room.name}" has no outside wall on its ${op.side} side, so it can't have a window there.`)
+  // Pieces of wall too short for a window (next to a deck or a jog) are skipped.
+  const walls = wallsOf(computeWalls(floor), room).filter((w) => w.exterior && wallSide(w, room) === op.side && dist(w.a, w.b) >= 0.8)
+  if (!walls.length) throw new EditError(`"${room.name}" has no outside wall on its ${op.side} side long enough for a window.`)
   const def = openingDefaults('window', p.units)
   const width = op.width != null ? toMeters(op.width, p.units, 'width') : def.width
   const count = Math.max(1, Math.min(8, op.count ?? 1))
@@ -439,7 +492,7 @@ export function updateItem(p: Project, op: { id: string; x?: number | string; y?
   for (const floor of p.floors) {
     const f = floor.furniture.find((x) => x.id === op.id)
     if (!f) continue
-    const room = floor.rooms.find((r) => inRoom(f, r, box(r)))
+    const room = floor.rooms.find((r) => pointInPolygon(f, r.points))
     const origin = room ? box(room) : { minX: 0, minY: 0 }
     if (op.x != null) f.x = origin.minX + toMeters(op.x, p.units, 'x')
     if (op.y != null) f.y = origin.minY + toMeters(op.y, p.units, 'y')

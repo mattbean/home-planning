@@ -11,7 +11,7 @@ import { furnishAll, furnishRoom } from './furnish'
 import { checkPlan, type Issue } from './check'
 import { describePlan, roomLines } from './describe'
 import { renderFloor } from './render'
-import { createPlan, listPlans, planHistory, readPlan, requestOpen, revertPlan, writePlan } from './store'
+import { Conflict, createPlan, listPlans, planHistory, readPlan, requestOpen, revertPlan, writePlan } from './store'
 import { GUIDE, INSTRUCTIONS } from './guide'
 
 // ── Input shapes ───────────────────────────────────────────────────────────
@@ -124,17 +124,20 @@ function apply(p: Project, c: Change): string {
       const r = m.addRoomShape(p, c)
       return `Added ${r.name} (${r.id})`
     }
-    case 'update_room':
-      return `Updated ${m.updateRoom(p, c).name}`
+    case 'update_room': {
+      const { room, removed } = m.updateRoom(p, c)
+      return `Updated ${room.name}${removed.length ? `; removed ${removed.join(', ')}, since they no longer share a wall` : ''}`
+    }
     case 'delete_room':
       m.removeRoom(p, c)
       return `Deleted ${c.room}`
     case 'add_door': {
       const o = m.addDoor(p, c)
-      return `Added a ${o.type} (${o.id})`
+      return `Added ${o.type === 'opening' ? 'an opening' : o.type === 'slider' ? 'a sliding door' : 'a door'} (${o.id})`
     }
     case 'add_window':
-      return `Added ${m.addWindows(p, c).length} window(s) to the ${c.side} of ${c.room}`
+      const n = m.addWindows(p, c).length
+      return `Added ${n === 1 ? 'a window' : `${n} windows`} to the ${c.side} of ${c.room}`
     case 'open_wall':
       m.openWall(p, c)
       return `Opened the wall between ${c.between.join(' and ')}`
@@ -252,22 +255,43 @@ export function createServer(version: string) {
     },
     ({ plan: ref, changes, render }) =>
       guard(async () => {
-        const { id, project } = readPlan(ref)
-        const draft = structuredClone(project)
-        const done: string[] = []
-        for (const [i, c] of changes.entries()) {
+        let target = ref
+        let saved: Project | null = null
+        let id = ''
+        let done: string[] = []
+        // If the person saves in Roomy between reading and writing, apply the
+        // same changes again on top of their version.
+        for (let attempt = 0; !saved; attempt++) {
+          const read = readPlan(target)
+          id = target = read.id
+          const draft = structuredClone(read.project)
+          done = []
+          for (const [i, c] of changes.entries()) {
+            try {
+              done.push(apply(draft, c))
+            } catch (e) {
+              if (e instanceof m.EditError) return fail(`Change ${i + 1} (${c.op}) failed: ${e.message}\nNothing was saved; fix that change and send the list again.`)
+              throw e
+            }
+          }
+          m.settle(draft)
           try {
-            done.push(apply(draft, c))
+            saved = writePlan(id, draft, read.version)
           } catch (e) {
-            if (e instanceof m.EditError) return fail(`Change ${i + 1} (${c.op}) failed: ${e.message}\nNothing was saved; fix that change and send the list again.`)
-            throw e
+            if (!(e instanceof Conflict) || attempt >= 4) throw e
           }
         }
-        m.settle(draft)
-        writePlan(id, draft)
-        const { issues, summary } = checkPlan(draft)
-        const report = [`Saved "${draft.name}" (${id}).`, done.map((d, i) => `${i + 1}. ${d}`).join('\n'), roomLines(draft), `Check: ${summary}`, issueLines(issues)].filter(Boolean).join('\n\n')
-        return { content: [{ type: 'text' as const, text: report }, ...(render ? await renders(draft) : [])] }
+        const header = [`Saved "${saved.name}" (${id}).`, done.map((d, i) => `${i + 1}. ${d}`).join('\n')].join('\n\n')
+        // The changes are saved; a problem checking or drawing them mustn't
+        // look like a failed edit, or Claude would apply them twice.
+        try {
+          const { issues, summary } = checkPlan(saved)
+          const report = [header, roomLines(saved), `Check: ${summary}`, issueLines(issues)].filter(Boolean).join('\n\n')
+          return { content: [{ type: 'text' as const, text: report }, ...(render ? await renders(saved) : [])] }
+        } catch (e) {
+          console.error(e)
+          return text(`${header}\n\n(Saved, but couldn't check or draw it: ${e instanceof Error ? e.message : String(e)}. Use check_plan or render_plan.)`)
+        }
       }),
   )
 

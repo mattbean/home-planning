@@ -24,6 +24,7 @@ pub fn run() {
             plans::delete_plan,
             plans::read_plan,
             plans::take_open_request,
+            plans::keep_version,
             claude::mcp_paths,
             claude::install_in_claude_desktop,
         ])
