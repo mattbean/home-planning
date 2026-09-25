@@ -13,6 +13,14 @@ const WALL_TOP = '#7C7771'
 const TRIM = '#FAF8F4'
 const SLAB_EDGE = '#D9D4CC'
 
+/**
+ * R3F passes each kind of pointer event through objects that don't handle it,
+ * so a wall that only takes clicks would let presses and hovers reach the
+ * furniture behind it (grabbing it through the wall). Surfaces stop them.
+ */
+const stop = (e: ThreeEvent<PointerEvent>) => e.stopPropagation()
+const SOLID = { onPointerDown: stop, onPointerOver: stop }
+
 export interface FloorSceneProps {
   floor: Floor
   /** The floor underneath, whose stairs cut a hole through this one. */
@@ -24,6 +32,7 @@ export interface FloorSceneProps {
   selection: Selection
   accent: string
   interactive: boolean
+  /** Called with null for a click on a floor that isn't interactive. */
   onSelect: (s: Selection, e: ThreeEvent<MouseEvent>) => void
   onFloorClick?: (p: THREE.Vector3, e: ThreeEvent<MouseEvent>) => void
   onDragStart?: (item: Furniture, e: ThreeEvent<PointerEvent>) => void
@@ -41,8 +50,14 @@ export const Floor3D = memo(function Floor3D(props: FloorSceneProps) {
   latest.current = props
   const pick = useCallback((sel: Selection, e: ThreeEvent<MouseEvent>, allowInWalk = false) => {
     const { interactive, onFloorClick, onSelect } = latest.current
-    if (!interactive || e.delta > 6) return false
+    // The nearest surface takes the click, even on a floor you aren't editing,
+    // so it never lands on something hidden behind it.
     e.stopPropagation()
+    if (e.delta > 6) return false
+    if (!interactive) {
+      onSelect(null, e)
+      return false
+    }
     // While walking, a click on a wall shouldn't walk you into the next room.
     if (onFloorClick && !allowInWalk) return false
     onSelect(sel, e)
@@ -132,7 +147,7 @@ const RoomSlab = memo(function RoomSlab({ room, lift, holes, selected, accent, o
   }, [room.points, holes])
   return (
     <group position={[0, lift, 0]}>
-      <mesh geometry={geo} material={mats} receiveShadow castShadow onClick={(e) => onClick(room.id, e)} />
+      <mesh geometry={geo} material={mats} receiveShadow castShadow onClick={(e) => onClick(room.id, e)} {...SOLID} />
       {selected && (
         <mesh geometry={overlay} position={[0, 0.006, 0]} raycast={() => null}>
           <meshBasicMaterial color={accent} transparent opacity={0.13} side={THREE.DoubleSide} depthWrite={false} />
@@ -196,6 +211,7 @@ const Wall3D = memo(function Wall3D({ wall, openings, cut, selected, accent, onC
           <group key={i}>
             <mesh
               onClick={(e) => onClick(wall.key, e)}
+              {...SOLID}
               geometry={GEO.box}
               material={selected ? wallMats(accent, accent) : wallMats(EXTERIOR_COLOR, isTop ? WALL_TOP : EXTERIOR_COLOR)}
               position={[mid.x, (p.z0 + p.z1) / 2, mid.y]}
@@ -297,7 +313,7 @@ const Opening3D = memo(function Opening3D({ o, wall, cut, selected, accent, onCl
   // while walking, where a click on a doorway should walk through it).
   if (hittable)
     parts.push(
-      <mesh key={k('hit')} geometry={GEO.box} position={[o.x, bottom + Math.max(0.2, hVis) / 2, o.y]} rotation={[0, rotY, 0]} scale={[w, Math.max(0.2, hVis), t + 0.04]} onClick={(e) => onClick(o.id, e)} visible={false} />,
+      <mesh key={k('hit')} geometry={GEO.box} position={[o.x, bottom + Math.max(0.2, hVis) / 2, o.y]} rotation={[0, rotY, 0]} scale={[w, Math.max(0.2, hVis), t + 0.04]} onClick={(e) => onClick(o.id, e)} {...SOLID} visible={false} />,
     )
 
   if (selected)
