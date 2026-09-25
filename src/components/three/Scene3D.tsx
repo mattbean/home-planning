@@ -9,7 +9,7 @@ import { getFloor, liveFloor, useStore } from '../../store/store'
 import { catalogItem } from '../../lib/catalog'
 import { snapToWalls } from '../../lib/furnitureSnap'
 import { bounds, distToSegment, labelPoint, pointInPolygon } from '../../lib/geometry'
-import { computeWalls, floorElevations, SLAB } from '../../lib/walls'
+import { computeWalls, floorElevations, SLAB, solidSpans } from '../../lib/walls'
 import { usePalette, useTheme } from '../../lib/theme'
 import { computePlacement, commitPlacement, type Preview } from '../../lib/placement'
 import { Floor3D } from './House3D'
@@ -480,6 +480,13 @@ function framePosition(e: Extents, targetY: number, aspect: number) {
 /** First-person walking: drag to look, WASD / arrows to move, click to go. */
 function WalkControls({ elevation }: { elevation: number }) {
   const { camera, gl, invalidate } = useThree()
+  // Solid wall stretches on this floor: everything except doorways.
+  const floor = useStore((st) => st.project.floors.find((f) => f.id === st.floorId))
+  const solids = useMemo(() => {
+    if (!floor) return []
+    const passable = floor.openings.filter((o) => o.type !== 'window')
+    return computeWalls(floor).flatMap((w) => solidSpans(w, passable))
+  }, [floor])
   const st = useRef({ yaw: 0, pitch: -0.05, keys: new Set<string>(), goal: null as THREE.Vector3 | null, dragging: false, lx: 0, ly: 0 })
 
   useEffect(() => {
@@ -565,10 +572,23 @@ function WalkControls({ elevation }: { elevation: number }) {
     const speed = (k.has('shift') ? 4.2 : 2.1) * Math.min(dt, 0.05)
     const fwd = new THREE.Vector3(-Math.sin(s.yaw), 0, -Math.cos(s.yaw))
     const right = new THREE.Vector3(Math.cos(s.yaw), 0, -Math.sin(s.yaw))
-    if (k.has('w') || k.has('arrowup')) camera.position.addScaledVector(fwd, speed)
-    if (k.has('s') || k.has('arrowdown')) camera.position.addScaledVector(fwd, -speed)
-    if (k.has('a')) camera.position.addScaledVector(right, -speed)
-    if (k.has('d')) camera.position.addScaledVector(right, speed)
+    const step = new THREE.Vector3()
+    if (k.has('w') || k.has('arrowup')) step.addScaledVector(fwd, speed)
+    if (k.has('s') || k.has('arrowdown')) step.addScaledVector(fwd, -speed)
+    if (k.has('a')) step.addScaledVector(right, -speed)
+    if (k.has('d')) step.addScaledVector(right, speed)
+    if (step.lengthSq() > 0) {
+      // Walls stop you (sliding along them); doorways let you through.
+      const from = { x: camera.position.x, y: camera.position.z }
+      const tryMove = (dx: number, dz: number) => {
+        const to = { x: from.x + dx, y: from.y + dz }
+        if (blocked(from, to, solids)) return false
+        camera.position.x = to.x
+        camera.position.z = to.y
+        return true
+      }
+      if (!tryMove(step.x, step.z) && !tryMove(step.x, 0)) tryMove(0, step.z)
+    }
     if (k.has('arrowleft')) s.yaw += 1.6 * Math.min(dt, 0.05)
     if (k.has('arrowright')) s.yaw -= 1.6 * Math.min(dt, 0.05)
     if (s.goal) {
@@ -638,3 +658,23 @@ function area(pts: Vec2[]) {
 }
 
 export { SLAB }
+
+/** Would stepping from `a` to `b` cross (or brush within 25 cm of) a wall? */
+function blocked(a: Vec2, b: Vec2, walls: [Vec2, Vec2][]) {
+  const r = 0.25
+  for (const [p, q] of walls) {
+    if (segmentsCross(a, b, p, q)) return true
+    // Don't let the camera end up inside a wall's thickness either.
+    if (distToSegment(b, p, q) < r && distToSegment(b, p, q) < distToSegment(a, p, q)) return true
+  }
+  return false
+}
+
+function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2) {
+  const o = (p: Vec2, q: Vec2, r: Vec2) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  const d1 = o(c, d, a)
+  const d2 = o(c, d, b)
+  const d3 = o(a, b, c)
+  const d4 = o(a, b, d)
+  return d1 * d2 < 0 && d3 * d4 < 0
+}

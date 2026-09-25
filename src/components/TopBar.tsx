@@ -138,7 +138,7 @@ function MainMenu({ onClose }: { onClose: () => void }) {
           <Camera size={16} /> Download 3D snapshot
         </button>
         <hr />
-        <div className="menu-row">
+        <div className="menu-row narrow-only">
           <span>Units</span>
           <Segmented
             small

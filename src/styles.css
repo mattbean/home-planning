@@ -1381,6 +1381,18 @@ kbd {
 .shortcuts dd {
   margin: 0;
 }
+.gesture {
+  color: var(--muted);
+  font-size: 12px;
+}
+.narrow-only {
+  display: none !important;
+}
+@media (max-width: 760px) {
+  .narrow-only {
+    display: flex !important;
+  }
+}
 .ghost-card {
   position: fixed;
   z-index: 80;

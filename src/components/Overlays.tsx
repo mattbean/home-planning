@@ -46,10 +46,10 @@ const SHORTCUTS: [string, string][] = [
   ['Undo / redo', `${MOD} Z  /  ⇧ ${MOD} Z`],
   ['Fit plan to screen', 'F'],
   ['Plan / split / 3D', '1  /  2  /  3'],
-  ['Pan', 'Drag empty space · Space-drag'],
-  ['Zoom', 'Scroll · pinch'],
   ['Turn off snapping', 'Hold Alt'],
-  ['Walk in 3D', 'W A S D · drag to look'],
+  ['Pan', '~Drag empty space, or hold Space'],
+  ['Zoom', '~Scroll or pinch'],
+  ['Walk in 3D', '~WASD to move, drag to look'],
 ]
 
 export function Shortcuts() {
@@ -69,9 +69,7 @@ export function Shortcuts() {
           {SHORTCUTS.map(([a, k]) => (
             <div key={a}>
               <dt>{a}</dt>
-              <dd>
-                <kbd>{k}</kbd>
-              </dd>
+              <dd>{k.startsWith('~') ? <span className="gesture">{k.slice(1)}</span> : <kbd>{k}</kbd>}</dd>
             </div>
           ))}
         </dl>

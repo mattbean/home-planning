@@ -1232,8 +1232,8 @@ export function RoomLabel({ room, at, S, zoom, units, pal, halo, floorCeiling }:
         </text>
       )}
       {showSub && room.ceilingHeight != null && floorCeiling != null && Math.abs(room.ceilingHeight - floorCeiling) > 0.01 && (
-        <text x={p.x} y={p.y + 27 + (lines.length - 1) * nameSize * 0.55} textAnchor="middle" fontSize={10.5} fontWeight={600} fill={pal.accent} style={{ fontVariantNumeric: 'tabular-nums' }} {...haloProps}>
-          {formatLength(room.ceilingHeight, units)} ceiling
+        <text x={p.x} y={p.y + 27 + (lines.length - 1) * nameSize * 0.55} textAnchor="middle" fontSize={10.5} fontWeight={600} fill={pal.muted} style={{ fontVariantNumeric: 'tabular-nums' }} {...haloProps}>
+          ↑ {formatLength(room.ceilingHeight, units)} ceiling
         </text>
       )}
     </g>
