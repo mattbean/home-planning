@@ -1,0 +1,14 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './App'
+import { useStore } from './store/store'
+import './styles.css'
+
+// Lets end-to-end checks drive the app during development.
+if (import.meta.env.DEV) Object.assign(window, { __hp: { useStore } })
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
