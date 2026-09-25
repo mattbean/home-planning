@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
-import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Map as MapIcon, Menu, Moon, Redo2, Sparkles, Sun, SunMoon, TriangleAlert, Undo2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Box, Camera, ChevronDown, Copy, Trash2, Check, Columns2, Download, FilePlus2, FolderOpen, Image as ImageIcon, Keyboard, Laptop, Map as MapIcon, Menu, Moon, Redo2, RefreshCw, Sparkles, Sun, SunMoon, TriangleAlert, Undo2 } from 'lucide-react'
 import type { ViewMode } from '../store/types'
 import { newProject, useStore } from '../store/store'
 import { listPlans, loadPlan, slug, timeAgo, validate } from '../lib/storage'
-import { saveFile } from '../lib/host'
+import { host, saveFile } from '../lib/host'
+import { checkForUpdates, installUpdate } from '../lib/updates'
 import { isTauri } from '@tauri-apps/api/core'
 import { area } from '../lib/geometry'
 import { formatArea } from '../lib/units'
@@ -68,6 +69,7 @@ export function TopBar() {
             />
           </>
         )}
+        <UpdateButton />
         <button className={`icon-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-label="Menu" title="Menu">
           <Menu size={18} />
         </button>
@@ -93,6 +95,41 @@ function SavedBadge() {
     </span>
   )
 }
+
+/** In the Mac app: offers a newer version once the website has one. */
+function UpdateButton() {
+  const update = useStore((s) => s.update)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!isTauri()) return
+    // Checked shortly after launch, so it never slows opening the app.
+    const t = setTimeout(() => void checkForUpdates({ quiet: true }), 3000)
+    return () => clearTimeout(t)
+  }, [])
+  if (!update) return null
+  return (
+    <button
+      className="btn primary small update-btn"
+      disabled={busy}
+      title={update.body ? `What's new: ${update.body}` : 'Installs the update and restarts Roomy. Your plans are saved first.'}
+      onClick={async () => {
+        setBusy(true)
+        try {
+          await installUpdate(update)
+        } catch (e) {
+          console.error(e)
+          setBusy(false)
+          useStore.getState().toastMsg("Couldn't install the update. Try again later.")
+        }
+      }}
+    >
+      <RefreshCw size={14} className={busy ? 'spin' : ''} /> {busy ? 'Updating…' : `Update to ${update.version}`}
+    </button>
+  )
+}
+
+/** The website offers the Mac app; the app itself, a file opened from disk, or an embedding host don't. */
+const offersMacApp = () => !isTauri() && location.protocol.startsWith('http') && !host()
 
 function MainMenu({ onClose }: { onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null)
@@ -174,6 +211,16 @@ function MainMenu({ onClose }: { onClose: () => void }) {
         <button role="menuitem" onClick={act(() => st.set({ shortcutsOpen: true }))}>
           <Keyboard size={16} /> Keyboard shortcuts
         </button>
+        {isTauri() && (
+          <button role="menuitem" onClick={act(() => void checkForUpdates({ quiet: false }))}>
+            <RefreshCw size={16} /> Check for updates…
+          </button>
+        )}
+        {offersMacApp() && (
+          <button role="menuitem" onClick={act(() => location.assign('/download'))}>
+            <Laptop size={16} /> Get the Mac app
+          </button>
+        )}
         <input
           ref={fileRef}
           type="file"

@@ -1,7 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the Roomy window may do: show a save dialog and write the file the person picked.",
-  "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-save", "fs:allow-write-file"]
+  "description": "What the Roomy window may do: show a save dialog, write the file the person picked, and install updates.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-save",
+    "fs:allow-write-file",
+    "updater:default",
+    "process:allow-restart"
+  ]
 }
