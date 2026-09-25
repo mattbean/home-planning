@@ -140,7 +140,7 @@ export function DemoBanner() {
   return (
     <div className="demo-banner" role="status">
       <Sparkles size={16} />
-      <span>You're exploring a sample home. Poke around — then make your own.</span>
+      <span>You're exploring a sample home.</span>
       <button className="btn primary small" onClick={() => st.replaceProject(newProject(st.project.units))}>
         Start my own home
       </button>

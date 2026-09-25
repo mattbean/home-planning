@@ -1644,9 +1644,8 @@ kbd {
 /* ── Sample-home banner ─────────────────────────────────────────────────── */
 .demo-banner {
   position: absolute;
-  left: 50%;
-  bottom: 26px;
-  transform: translateX(-50%);
+  left: 12px;
+  bottom: 22px;
   z-index: 6;
   display: flex;
   align-items: center;
@@ -1657,8 +1656,14 @@ kbd {
   box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
   color: var(--text);
   white-space: nowrap;
-  animation: fadeup 0.35s ease-out;
-  max-width: calc(100% - 32px);
+  animation: bannerin 0.35s ease-out;
+  max-width: calc(100% - 260px);
+}
+@keyframes bannerin {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .demo-banner > svg {
   color: var(--accent);
@@ -1679,6 +1684,8 @@ kbd {
   }
   .demo-banner {
     bottom: 12px;
+    right: 12px;
+    max-width: none;
   }
 }
 
