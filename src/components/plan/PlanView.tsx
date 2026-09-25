@@ -38,6 +38,7 @@ import {
   beginEdgeDrag,
   beginRoomDrag,
   beginVertexDrag,
+  reconcileOpenings,
   setEdgeLength,
   type EdgeDragState,
   type RoomDragState,
@@ -73,11 +74,11 @@ type Gesture =
   | { t: 'pinch'; d0: number; zoom0: number; mid0: Vec2; world0: Vec2 }
   | { t: 'room'; sx: number; sy: number; start: Vec2; moved: boolean; st: RoomDragState }
   | { t: 'edge'; start: Vec2; st: EdgeDragState; normal: Vec2; a: Vec2; moved: boolean; roomIds: Set<string>; click: (() => void) | null }
-  | { t: 'vertex'; st: VertexDragState; moved: boolean }
+  | { t: 'vertex'; st: VertexDragState; moved: boolean; sx: number; sy: number }
   | { t: 'furniture'; id: string; sx: number; sy: number; offset: Vec2; moved: boolean }
   | { t: 'rotate'; id: string }
   | { t: 'resize'; id: string; side: string; orig: Furniture }
-  | { t: 'opening'; id: string; sx: number; sy: number; moved: boolean; grab: number }
+  | { t: 'opening'; id: string; sx: number; sy: number; moved: boolean; grab: number; width: number }
   | { t: 'draw'; sx: number; sy: number; start: Vec2; moved: boolean }
 
 export function PlanView() {
@@ -236,6 +237,14 @@ export function PlanView() {
     if (tool !== 'room') setPoly(null)
   }, [tool])
 
+  // Switching views mid-drag unmounts the plan; keep the edit, close the gesture.
+  useEffect(
+    () => () => {
+      if (gesture.current) useStore.getState().end()
+    },
+    [],
+  )
+
   // ── Snapping helpers ───────────────────────────────────────────────────
   const snapThreshold = () => 9 / useStore.getState().camera.zoom
   const grid = () => (altDown.current ? 0 : gridStep(units))
@@ -370,8 +379,7 @@ export function PlanView() {
     }
     switch (hit?.kind) {
       case 'vertex': {
-        st.begin()
-        gesture.current = { t: 'vertex', st: beginVertexDrag(f, hit.id!, hit.index!), moved: false }
+        gesture.current = { t: 'vertex', st: beginVertexDrag(f, hit.id!, hit.index!), moved: false, sx: e.clientX, sy: e.clientY }
         return
       }
       case 'edge': {
@@ -424,7 +432,7 @@ export function PlanView() {
         if (!o) return
         st.select({ kind: 'opening', id: o.id })
         const along = dot(sub(world, o), { x: Math.cos((o.angle * Math.PI) / 180), y: Math.sin((o.angle * Math.PI) / 180) })
-        gesture.current = { t: 'opening', id: o.id, sx: e.clientX, sy: e.clientY, moved: false, grab: along }
+        gesture.current = { t: 'opening', id: o.id, sx: e.clientX, sy: e.clientY, moved: false, grab: along, width: o.width }
         return
       }
       case 'room': {
@@ -509,7 +517,8 @@ export function PlanView() {
       case 'edge': {
         const delta = sub(world, g.start)
         let amount = dot(delta, g.normal)
-        if (!g.moved && Math.abs(amount) * st.camera.zoom < DRAG_PX / 2 && Math.hypot(delta.x, delta.y) * st.camera.zoom < DRAG_PX) return
+        // A click shouldn't nudge the wall: wait for a real drag.
+        if (!g.moved && Math.hypot(delta.x, delta.y) * st.camera.zoom < DRAG_PX) return
         g.moved = true
         setDragging('edge')
         const moving = new Set(g.st.edges.flatMap((ed) => {
@@ -542,7 +551,9 @@ export function PlanView() {
         return
       }
       case 'vertex': {
+        if (!g.moved && !moved(g.sx, g.sy)) return
         if (!g.moved) {
+          st.begin()
           g.moved = true
           setDragging('vertex')
         }
@@ -639,7 +650,11 @@ export function PlanView() {
         const t = (hit.t * L - grab) / L
         liveFloor((fl) => {
           const it = fl.openings.find((x) => x.id === g.id)
-          if (it) placeOnWall(it, hit.wall, t, units)
+          if (it) {
+            // Start from the original width so crossing a short wall doesn't shrink it for good.
+            it.width = g.width
+            placeOnWall(it, hit.wall, t, units)
+          }
         })
         return
       }
@@ -681,9 +696,19 @@ export function PlanView() {
         if (!g.moved) {
           st.cancelGesture()
           g.click?.()
-        } else st.end()
+        } else {
+          liveFloor(reconcileOpenings)
+          st.end()
+        }
         break
+      case 'vertex':
       case 'room':
+        // Walls moved: pull any doors and windows back onto them.
+        if (g.moved) {
+          liveFloor(reconcileOpenings)
+          st.end()
+        }
+        break
       case 'furniture':
       case 'opening':
         if (g.moved) st.end()

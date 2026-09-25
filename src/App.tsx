@@ -8,8 +8,9 @@ import { PlanView } from './components/plan/PlanView'
 import { DemoBanner, PlanTools, Shortcuts, Toast } from './components/Overlays'
 import { planApi, overElement } from './components/plan/planApi'
 import { view3dApi } from './components/three/view3dApi'
-import { commitFloor, getFloor, uid } from './store/store'
+import { commitFloor, gestureActive, getFloor, uid } from './store/store'
 import { normalizeRotation } from './lib/furnitureSnap'
+import { applyRoomDrag, beginRoomDrag, reconcileOpenings } from './lib/ops'
 import { FurnitureSymbol } from './components/plan/symbols'
 import { catalogItem } from './lib/catalog'
 import { presetSize, ROOM_PRESETS, kindInfo } from './lib/rooms'
@@ -88,8 +89,9 @@ function Divider({ onDrag, container }: { onDrag: (ratio: number) => void; conta
 
 /** Follows the pointer while something is being dragged out of the library. */
 function usePlacementTracker() {
-  const placing = useStore((s) => s.placing)
-  const active = !!placing
+  // A new session starts each time a tile is pressed (sticky moves keep it).
+  const session = useStore((s) => s.placing?.session)
+  const active = session != null
   useEffect(() => {
     if (!active) return
     const start = useStore.getState().placing!
@@ -140,7 +142,7 @@ function usePlacementTracker() {
       window.removeEventListener('pointerdown', down, true)
       window.removeEventListener('pointercancel', cancel)
     }
-  }, [active])
+  }, [active, session])
 }
 
 /** A small card that follows the cursor while it's outside the plan. */
@@ -193,6 +195,8 @@ function useKeyboard() {
       const st = useStore.getState()
       const mod = e.metaKey || e.ctrlKey
       const k = e.key.toLowerCase()
+      // Mid-drag, editing shortcuts would interleave with the gesture's history.
+      if (gestureActive()) return
 
       if (mod && k === 'z') {
         e.preventDefault()
@@ -290,8 +294,9 @@ function useKeyboard() {
               it.y += d.y
             }
           } else if (sel.kind === 'room') {
-            const r = f.rooms.find((x) => x.id === sel.id)
-            if (r) r.points = r.points.map((p) => ({ x: p.x + d.x, y: p.y + d.y }))
+            // Rooms carry their furniture, doors and windows along.
+            applyRoomDrag(f, beginRoomDrag(f, sel.id), d)
+            reconcileOpenings(f)
           }
         })
       }

@@ -52,7 +52,9 @@ export function computeWalls(floor: Floor): Wall[] {
         if ((ts[k + 1] - ts[k]) * L < 1e-3) continue
         const p = lerp(a, b, ts[k])
         const q = lerp(a, b, ts[k + 1])
-        const [s, e] = pkey(p) < pkey(q) ? [p, q] : [q, p]
+        // Order endpoints numerically so every piece of one wall line points the same way.
+        const pFirst = r(p.x) < r(q.x) || (r(p.x) === r(q.x) && r(p.y) < r(q.y))
+        const [s, e] = pFirst ? [p, q] : [q, p]
         const key = `${pkey(s)}|${pkey(e)}`
         if (!segs.has(key)) segs.set(key, { a: s, b: e })
       }

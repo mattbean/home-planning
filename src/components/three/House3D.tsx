@@ -145,8 +145,8 @@ const RoomSlab = memo(function RoomSlab({ room, lift, holes, selected, accent, o
 function Ceiling({ room, height, holes }: { room: Room; height: number; holes: Vec2[][] }) {
   const geo = useMemo(() => {
     const g = new THREE.ShapeGeometry(shapeFrom(room.points, holes))
-    // Flip so the face points down into the room.
-    g.rotateX(-Math.PI / 2)
+    // Plan (x, y) → world (x, z), with the face pointing down into the room.
+    g.rotateX(Math.PI / 2)
     return g
   }, [room.points, holes])
   return (

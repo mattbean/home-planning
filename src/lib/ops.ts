@@ -1,6 +1,6 @@
 import type { Floor, Opening, Room, Vec2 } from '../store/types'
-import { add, dist, distToLine, dot, norm, perp, pointInPolygon, projectT, samePoint, segmentsOverlap, sub } from './geometry'
-import { computeWalls, isOnWall } from './walls'
+import { add, dist, distToLine, dot, norm, pointInPolygon, projectT, samePoint, segmentsOverlap, sub } from './geometry'
+import { computeWalls } from './walls'
 
 export interface EdgeRef {
   roomId: string
@@ -169,13 +169,9 @@ export function deleteRoom(floor: Floor, roomId: string) {
   const inside = new Set(floor.furniture.filter((f) => topRoomAt(floor, f) === room).map((f) => f.id))
   floor.rooms = floor.rooms.filter((r) => r.id !== roomId)
   floor.furniture = floor.furniture.filter((f) => !inside.has(f.id) || topRoomAt(floor, f))
-  pruneOpenings(floor)
+  reconcileOpenings(floor)
 }
 
-export function pruneOpenings(floor: Floor) {
-  const walls = computeWalls(floor)
-  floor.openings = floor.openings.filter((o) => walls.some((w) => isOnWall(o, w)))
-}
 
 /**
  * Changes the length of one edge by pushing the following edge along it,
@@ -189,13 +185,11 @@ export function setEdgeLength(floor: Floor, roomId: string, index: number, lengt
   const d = norm(sub(b, a))
   const delta = length - dist(a, b)
   const next = (index + 1) % n
+  // Translate the next edge along this one: this edge grows by exactly
+  // `delta` and keeps its direction, whatever the angle of its neighbours.
   const st = beginEdgeDrag(floor, roomId, next)
-  const [c, e] = edgePoints(room, next)
-  const nd = norm(sub(e, c))
-  // Only the component perpendicular to the next edge actually moves it.
-  const normal = perp(nd)
-  const amount = delta * dot(d, normal)
-  applyEdgeDrag(floor, st, { x: normal.x * amount, y: normal.y * amount })
+  applyEdgeDrag(floor, st, { x: d.x * delta, y: d.y * delta })
+  reconcileOpenings(floor)
 }
 
 /** Width/depth editing for axis-aligned rectangles: grows right and down. */
@@ -214,4 +208,45 @@ export function setRectSize(floor: Floor, roomId: string, axis: 'x' | 'y', size:
   const st = beginEdgeDrag(floor, roomId, idx)
   const delta = size - (max - min)
   applyEdgeDrag(floor, st, axis === 'x' ? { x: delta, y: 0 } : { x: 0, y: delta })
+  reconcileOpenings(floor)
+}
+
+/**
+ * After walls change, keep doors and windows sensible: an opening that now
+ * overhangs its wall slides back along it (shrinking if the wall got too
+ * short), one whose wall moved slightly follows it, and one whose wall is
+ * gone is removed.
+ */
+export function reconcileOpenings(floor: Floor) {
+  const walls = computeWalls(floor)
+  const kept: Opening[] = []
+  for (const o of floor.openings) {
+    const od = { x: Math.cos((o.angle * Math.PI) / 180), y: Math.sin((o.angle * Math.PI) / 180) }
+    let best: { a: Vec2; b: Vec2; t: number; gap: number } | null = null
+    for (const w of walls) {
+      const wd = norm(sub(w.b, w.a))
+      if (Math.abs(dot(wd, od)) < 0.995) continue
+      const L = dist(w.a, w.b)
+      if (L < 0.3) continue
+      const lateral = distToLine(o, w.a, w.b)
+      if (lateral > 0.6) continue
+      const t = Math.max(0, Math.min(1, projectT(o, w.a, w.b)))
+      const along = Math.abs(projectT(o, w.a, w.b) - t) * L
+      const gap = lateral + along
+      if (gap < 1 && (!best || gap < best.gap)) best = { a: w.a, b: w.b, t, gap }
+    }
+    if (!best) continue
+    const L = dist(best.a, best.b)
+    // A doorway may span a whole wall ("open it up"); doors and windows need a little wall each side.
+    const width = Math.min(o.width, o.type === 'opening' ? L : Math.max(0.3, L - 0.1))
+    const s = Math.max(width / 2, Math.min(L - width / 2, best.t * L))
+    const p = add(best.a, { x: ((best.b.x - best.a.x) * s) / L, y: ((best.b.y - best.a.y) * s) / L })
+    if (width !== o.width || dist(p, o) > 1e-6) {
+      o.width = width
+      o.x = p.x
+      o.y = p.y
+    }
+    kept.push(o)
+  }
+  floor.openings = kept
 }

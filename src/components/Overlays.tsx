@@ -5,6 +5,8 @@ import { FT } from '../lib/units'
 
 export function Toast() {
   const toast = useStore((s) => s.toast)
+  // Undo only makes sense while nothing else has happened since.
+  const canUndo = useStore((s) => !!s.toast?.undo && s.past.length === s.toast.undoAt)
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => {
@@ -16,7 +18,7 @@ export function Toast() {
   return (
     <div className="toast" role="status" key={toast.id}>
       <span>{toast.text}</span>
-      {toast.undo && (
+      {canUndo && (
         <button
           onClick={() => {
             useStore.getState().undo()

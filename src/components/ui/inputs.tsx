@@ -22,12 +22,15 @@ export function LengthInput({ value, units, onChange, placeholder, min = 0.05, l
   const [text, setText] = useState(shown)
   const [bad, setBad] = useState(false)
   const focused = useRef(false)
+  const cancelled = useRef(false)
   useEffect(() => {
     if (!focused.current) setText(shown)
   }, [shown])
 
   const commit = () => {
-    if (!text.trim()) {
+    // Escape, an empty field, or an untouched value all leave things as they were.
+    if (cancelled.current || !text.trim() || text.trim() === shown) {
+      cancelled.current = false
       setText(shown)
       return
     }
@@ -68,7 +71,7 @@ export function LengthInput({ value, units, onChange, placeholder, min = 0.05, l
           onKeyDown={(e) => {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
             if (e.key === 'Escape') {
-              setText(shown)
+              cancelled.current = true
               ;(e.target as HTMLInputElement).blur()
             }
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -88,6 +91,7 @@ export function TextInput({ value, onChange, placeholder, className, autoFocusSi
   const [text, setText] = useState(value)
   const ref = useRef<HTMLInputElement>(null)
   const focused = useRef(false)
+  const cancelled = useRef(false)
   useEffect(() => {
     if (!focused.current) setText(value)
   }, [value])
@@ -99,8 +103,9 @@ export function TextInput({ value, onChange, placeholder, className, autoFocusSi
   }, [autoFocusSignal])
   const commit = () => {
     const v = text.trim()
-    if (v && v !== value) onChange(v)
+    if (!cancelled.current && v && v !== value) onChange(v)
     else setText(value)
+    cancelled.current = false
   }
   return (
     <input
@@ -117,7 +122,7 @@ export function TextInput({ value, onChange, placeholder, className, autoFocusSi
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
         if (e.key === 'Escape') {
-          setText(value)
+          cancelled.current = true
           ;(e.target as HTMLInputElement).blur()
         }
         e.stopPropagation()
@@ -130,6 +135,7 @@ export function DegreesInput({ value, onChange }: { value: number; onChange: (de
   const shown = `${Math.round(((value % 360) + 360) % 360)}°`
   const [text, setText] = useState(shown)
   const focused = useRef(false)
+  const cancelled = useRef(false)
   useEffect(() => {
     if (!focused.current) setText(shown)
   }, [shown])
@@ -146,11 +152,16 @@ export function DegreesInput({ value, onChange }: { value: number; onChange: (de
         onBlur={() => {
           focused.current = false
           const n = parseFloat(text)
-          if (Number.isFinite(n)) onChange(n)
+          if (!cancelled.current && text !== shown && Number.isFinite(n)) onChange(n)
           else setText(shown)
+          cancelled.current = false
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'Escape') {
+            cancelled.current = true
+            ;(e.target as HTMLInputElement).blur()
+          }
           e.stopPropagation()
         }}
       />

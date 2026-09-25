@@ -5,7 +5,7 @@ import { commitFloor, getFloor, uid, useFloor, useStore } from '../store/store'
 import { area, bounds, isAxisRect } from '../lib/geometry'
 import { formatArea, formatLength } from '../lib/units'
 import { FINISHES, KIND_DEFAULT_NAME, ROOM_KINDS, WALL_COLORS, DEFAULT_WALL } from '../lib/rooms'
-import { deleteRoom, setRectSize } from '../lib/ops'
+import { deleteRoom, reconcileOpenings, setRectSize } from '../lib/ops'
 import { catalogItem, FURNITURE_COLORS, stairSteps } from '../lib/catalog'
 import { normalizeRotation } from '../lib/furnitureSnap'
 import { furnitureHeight, newOpening, OPENING_LABELS, openingDefaults } from '../lib/factory'
@@ -160,11 +160,15 @@ function RoomPanel({ room, floor, onClose }: { room: Room; floor: Floor; onClose
   const sqm = area(room.points)
   const outdoor = room.kind === 'outdoor'
   const setKind = (k: RoomKind) =>
-    updateRoom(room.id, (r) => {
+    commitFloor((f) => {
+      const r = f.rooms.find((x) => x.id === room.id)
+      if (!r) return
       const wasDefault = Object.values(KIND_DEFAULT_NAME).includes(r.name) || /^Room( \d+)?$/.test(r.name)
       r.kind = k
       if (wasDefault) r.name = KIND_DEFAULT_NAME[k]
       r.finish = ROOM_KINDS.find((x) => x.kind === k)?.finish ?? r.finish
+      // Decks have no walls of their own, so their doors may need to go.
+      reconcileOpenings(f)
     })
 
   return (

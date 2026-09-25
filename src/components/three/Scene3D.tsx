@@ -176,9 +176,11 @@ function SceneContents() {
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
     return () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
     }
   }, [controlsObj, gl])
 
@@ -298,11 +300,12 @@ function RoomPreview({ points, elevation, height, color }: { points: Vec2[]; ele
   const geo = useMemo(() => {
     const shape = new THREE.Shape(points.map((p) => new THREE.Vector2(p.x, p.y)))
     const g = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false })
-    g.rotateX(-Math.PI / 2)
+    // Plan (x, y) → world (x, z); the extrusion then runs downward from the ceiling.
+    g.rotateX(Math.PI / 2)
     return g
   }, [points, height])
   return (
-    <mesh geometry={geo} position={[0, elevation, 0]} raycast={() => null}>
+    <mesh geometry={geo} position={[0, elevation + height, 0]} raycast={() => null}>
       <meshStandardMaterial color={color} transparent opacity={0.18} depthWrite={false} />
     </mesh>
   )
@@ -351,7 +354,8 @@ function OrbitRig({ extents, elevation }: { extents: Extents; elevation: number 
     const pc = camera as THREE.PerspectiveCamera
     pc.fov = 42
     pc.updateProjectionMatrix()
-    if (orbit.saved && controls.current) {
+    // Only a view the user chose is worth restoring; otherwise re-frame.
+    if (orbit.saved && orbit.touched && controls.current) {
       camera.position.copy(orbit.saved.pos)
       controls.current.target.copy(orbit.saved.target)
       controls.current.update()
@@ -370,7 +374,8 @@ function OrbitRig({ extents, elevation }: { extents: Extents; elevation: number 
     return () => {
       c?.removeEventListener('start', onStart)
       window.removeEventListener('hp:frame3d', onFrame)
-      if (controls.current) orbit.saved = { pos: camera.position.clone(), target: controls.current.target.clone() }
+      // The ref is already cleared during unmount; use the instance we captured.
+      if (c) orbit.saved = { pos: camera.position.clone(), target: c.target.clone() }
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -523,6 +528,8 @@ function WalkControls({ elevation }: { elevation: number }) {
       }
     }
     const keyUp = (e: KeyboardEvent) => s.keys.delete(e.key.toLowerCase())
+    // Losing focus mid-step would otherwise leave a key "held" forever.
+    const blur = () => s.keys.clear()
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       const f = new THREE.Vector3(-Math.sin(s.yaw), 0, -Math.cos(s.yaw))
@@ -537,6 +544,7 @@ function WalkControls({ elevation }: { elevation: number }) {
     window.addEventListener('pointerup', up)
     window.addEventListener('keydown', keyDown)
     window.addEventListener('keyup', keyUp)
+    window.addEventListener('blur', blur)
     el.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('hp:walkto', walkTo)
     return () => {
@@ -545,6 +553,7 @@ function WalkControls({ elevation }: { elevation: number }) {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('keydown', keyDown)
       window.removeEventListener('keyup', keyUp)
+      window.removeEventListener('blur', blur)
       el.removeEventListener('wheel', wheel)
       window.removeEventListener('hp:walkto', walkTo)
     }

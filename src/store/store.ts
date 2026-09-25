@@ -16,6 +16,8 @@ export interface PlacingState {
   mode: 'drag' | 'sticky'
   x: number
   y: number
+  /** Identifies one press on a library tile. */
+  session?: number
 }
 
 export interface PlanCamera {
@@ -43,7 +45,8 @@ interface AppState {
   showAllFloors: boolean
   cutaway: boolean
   walk: boolean
-  toast: { id: number; text: string; undo?: boolean } | null
+  /** `undoAt` is the history length when shown: Undo is offered only while nothing else changed. */
+  toast: { id: number; text: string; undo?: boolean; undoAt?: number } | null
   shortcutsOpen: boolean
   hoverId: string | null
   /** The open plan is the untouched sample home (shows a "start your own" banner). */
@@ -93,6 +96,8 @@ const initial = loaded?.project ?? sampleProject()
 const initialId = loaded?.id ?? uid()
 
 let gestureBase: Project | null = null
+/** True while a drag is in progress; history shortcuts wait until it ends. */
+export const gestureActive = () => gestureBase !== null
 const HISTORY = 200
 
 export const useStore = create<AppState & Actions>((set, get) => ({
@@ -137,6 +142,7 @@ export const useStore = create<AppState & Actions>((set, get) => ({
     gestureBase = null
   },
   undo: () => {
+    if (gestureBase) return
     const { past, project, future } = get()
     if (!past.length) return
     const prev = past[past.length - 1]
@@ -144,6 +150,7 @@ export const useStore = create<AppState & Actions>((set, get) => ({
     fixFloor()
   },
   redo: () => {
+    if (gestureBase) return
     const { past, project, future } = get()
     if (!future.length) return
     const next = future[0]
@@ -180,6 +187,9 @@ export const useStore = create<AppState & Actions>((set, get) => ({
   },
   duplicatePlan: () => {
     const cur = get().project
+    // Keep the original so the two can be compared.
+    flushSave()
+    savePlan(get().planId, cur)
     const copy: Project = { ...structuredClone(cur), name: nextOptionName(cur.name) }
     flushSave()
     set({ ...freshPlanState(copy), planId: uid(), floorId: copy.floors[cur.floors.findIndex((f) => f.id === get().floorId)]?.id ?? copy.floors[0].id })
@@ -187,6 +197,11 @@ export const useStore = create<AppState & Actions>((set, get) => ({
     get().toastMsg(`Made “${copy.name}” — try a different layout here`)
   },
   deletePlan: (id) => {
+    if (id === get().planId) {
+      // Drop any unsaved edits so the deleted plan can't be written back.
+      clearTimeout(saveTimer)
+      pending = null
+    }
     removeStoredPlan(id)
     if (id !== get().planId) return
     const next = listPlans()[0]
@@ -196,11 +211,12 @@ export const useStore = create<AppState & Actions>((set, get) => ({
       set({ ...freshPlanState(p), planId: uid(), fitNonce: get().fitNonce + 1 })
     }
   },
-  toastMsg: (text, undo) => set({ toast: { id: Date.now(), text, undo } }),
+  toastMsg: (text, undo) => set({ toast: { id: Date.now(), text, undo, undoAt: get().past.length } }),
   set: (partial) => set(partial),
 }))
 
 function freshPlanState(project: Project) {
+  gestureBase = null
   return { project, floorId: project.floors[0].id, selection: null, past: [], future: [], walk: false, placing: null, tool: 'select' as const, demo: false }
 }
 

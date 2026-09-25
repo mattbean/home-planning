@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { formatArea, formatLength, parseLength, FT, IN } from './units'
 import { area, isAxisRect, labelPoint, pointInPolygon, rectPoints } from './geometry'
 import { computeWalls, openingsOnWall, wallPieces } from './walls'
-import { beginEdgeDrag, applyEdgeDrag, deleteRoom, linkedEdges, setEdgeLength, setRectSize } from './ops'
+import { beginEdgeDrag, applyEdgeDrag, deleteRoom, linkedEdges, reconcileOpenings, setEdgeLength, setRectSize } from './ops'
+import { validate } from './storage'
+import { dist } from './geometry'
 import { snapDelta, snapPoint } from './snap'
 import { CATALOG, partsFor, stairSteps } from './catalog'
 import type { Floor, Room } from '../store/types'
@@ -174,5 +176,55 @@ describe('sample house', () => {
         expect(on, `${f.name} ${o.type} at ${(o.x / FT).toFixed(1)},${(o.y / FT).toFixed(1)}`).toBe(true)
       }
     }
+  })
+})
+
+describe('review regressions', () => {
+  it('merges collinear wall pieces regardless of digit count', () => {
+    // A deck along part of a long wall used to split it into pieces that
+    // pointed different ways and refused to merge.
+    const f = floor([room('living', 5, 0, 15, 3), room('deck', 8, -2, 12, 0, 'outdoor')])
+    const top = computeWalls(f).filter((w) => Math.abs(w.a.y) < 1e-6 && Math.abs(w.b.y) < 1e-6)
+    expect(top).toHaveLength(1)
+  })
+
+  it('types an edge length exactly even next to a slanted wall', () => {
+    const f = floor([{ id: 'a', name: 'a', kind: 'other', points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 5, y: 3 }, { x: 0, y: 3 }] }])
+    setEdgeLength(f, 'a', 0, 5)
+    const [a, b] = [f.rooms[0].points[0], f.rooms[0].points[1]]
+    expect(dist(a, b)).toBeCloseTo(5)
+    expect(b.y).toBeCloseTo(0)
+  })
+
+  it('slides doors back onto a wall that got shorter', () => {
+    const f = floor([room('a', 0, 0, 4, 4)])
+    f.openings.push({ id: 'd', type: 'door', x: 3.5, y: 4, angle: 0, width: 0.8, height: 2, sill: 0 })
+    setRectSize(f, 'a', 'x', 3)
+    const d = f.openings[0]
+    expect(d.x + d.width / 2).toBeLessThanOrEqual(3 + 1e-6)
+    expect(d.y).toBeCloseTo(4)
+  })
+
+  it('removes doors whose wall disappeared', () => {
+    const f = floor([room('a', 0, 0, 4, 4)])
+    f.openings.push({ id: 'd', type: 'door', x: 9, y: 4, angle: 0, width: 0.8, height: 2, sill: 0 })
+    reconcileOpenings(f)
+    expect(f.openings).toHaveLength(0)
+  })
+
+  it('keeps a whole-wall doorway full width', () => {
+    const f = floor([room('a', 0, 0, 4, 4), room('b', 4, 0, 8, 4)])
+    f.openings.push({ id: 'o', type: 'opening', x: 4, y: 2, angle: 90, width: 4, height: 2.7, sill: 0 })
+    reconcileOpenings(f)
+    expect(f.openings[0].width).toBeCloseTo(4)
+  })
+
+  it('opens damaged files without crashing', () => {
+    const p = validate({ floors: [{ ceilingHeight: 2.7, rooms: [{ id: 'a' }, { id: 'b', points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }] }], furniture: [{ type: 'nope' }] }] })
+    expect(p).not.toBeNull()
+    expect(p!.floors[0].rooms).toHaveLength(1)
+    expect(p!.floors[0].furniture).toHaveLength(0)
+    expect(() => computeWalls(p!.floors[0])).not.toThrow()
+    expect(validate({ floors: [] })).toBeNull()
   })
 })

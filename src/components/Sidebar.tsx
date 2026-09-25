@@ -208,7 +208,7 @@ function startPlacing(payload: Placement, e: React.PointerEvent) {
   const st = useStore.getState()
   st.select(null)
   if (st.tool !== 'select') st.setTool('select')
-  st.setPlacing({ payload, mode: 'drag', x: e.clientX, y: e.clientY })
+  st.setPlacing({ payload, mode: 'drag', x: e.clientX, y: e.clientY, session: Date.now() + Math.random() })
 }
 
 function Library() {
