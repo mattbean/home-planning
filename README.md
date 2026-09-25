@@ -1,1 +1,41 @@
-# home-planning
+# Roomy
+
+A simple home planner: lay out a multi-floor house in 2D and 3D, with rooms, ceiling heights and furniture, without the learning curve.
+
+- **Draw rooms, not walls.** Drag out a rectangle or click corner by corner. Rooms snap together and the walls build themselves, with exterior walls thicker than interior ones.
+- **Everything snaps.** Corners line up with guides, rooms dock against each other, and furniture slides flush against walls and tucks into corners.
+- **Type measurements the way you say them.** `12' 6"`, `12.5`, `150"`, `3.8 m` all work. Click any dimension on the plan to change it.
+- **Multiple floors.** Stack floors, give each its own ceiling height, and trace over the floor below. Stairs cut through the floor above automatically. A single room can have a taller ceiling, like a double-height living room.
+- **Live 3D.** A dollhouse view with a cutaway mode, and a walk-through at eye level (drag to look, WASD to move, click the floor to walk there).
+- **Real furniture.** Around 50 pieces at standard sizes, each with a plan symbol and a 3D model: beds, sofas, kitchens, bathrooms, stairs, cars.
+- **Walls you can open up.** Click a wall to add a door or window, or remove the wall while keeping the rooms as separate spaces.
+- **Try variations.** Keep several plans and duplicate one to try a different layout.
+- **Keeps your work.** Autosaves in the browser, with undo/redo, file save/open, and PNG export of the plan or a 3D snapshot.
+- Feet and inches or metric, light and dark themes, and phone layouts.
+
+## Run it
+
+```bash
+npm install
+npm run dev           # http://localhost:5173
+npm run build         # static site in dist/
+npm run build:single  # dist-single/roomy.html: one file that opens anywhere, even from disk
+npm test              # geometry, walls, snapping, openings and unit parsing
+```
+
+To put it online, merge to `main` and turn on GitHub Pages once under **Settings → Pages → Source: GitHub Actions**. The included workflow then publishes every push to `main`.
+
+## How it's built
+
+React 19 + TypeScript + Vite. The plan is an SVG canvas, and the 3D view uses three.js through react-three-fiber. State lives in a single zustand store with immer, and undo/redo keeps snapshots per gesture.
+
+All lengths are stored in meters. Walls are never stored: `src/lib/walls.ts` derives them from room outlines, merging edges that neighbouring rooms share and cutting holes for doors and windows. That's what makes rooms feel like they build themselves.
+
+```
+src/
+  lib/         geometry, walls, snapping, units, catalog (with procedural 3D models), ops
+  store/       app state, undo history, sample house
+  components/
+    plan/      2D editor: SVG canvas, furniture symbols, empty state
+    three/     3D: floors, walls, openings, furniture, walk controls
+```
