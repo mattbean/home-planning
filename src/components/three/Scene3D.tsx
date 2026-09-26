@@ -269,7 +269,9 @@ function SceneContents() {
           selection={f.id === floorId ? selection : null}
           accent={pal.accent}
           interactive={f.id === floorId}
-          onSelect={(sel) => select(sel)}
+          // A click on another floor comes as null and, like a click on empty
+          // space, clears the selection except while walking.
+          onSelect={(sel) => (sel || !walk) && select(sel)}
           onFloorClick={walk && f.id === floorId ? (p) => window.dispatchEvent(new CustomEvent('hp:walkto', { detail: p })) : undefined}
           onDragStart={!walk && f.id === floorId ? startDrag : undefined}
         />
