@@ -348,7 +348,8 @@ export function FurnitureSymbol({ type, w, d, color, h = 3, ghost, down }: Symbo
             <>
               <path d={`M0,${y0 + 0.12} V${d / 2 - 0.08}`} {...line} />
               <path d={`M${-0.1},${d / 2 - 0.22} L0,${d / 2 - 0.08} L0.1,${d / 2 - 0.22}`} {...line} strokeLinejoin="round" />
-              <text x={0.07} y={y0 + 0.5} fontSize={0.16} fontWeight={700} fill={stroke} style={{ userSelect: 'none' }} transform={`rotate(-90 0.07 ${y0 + 0.5})`}>
+              {/* Text this small in plan units vanishes in WebKit under the plan's geometricPrecision. */}
+              <text x={0.07} y={y0 + 0.5} fontSize={0.16} fontWeight={700} fill={stroke} textRendering="auto" style={{ userSelect: 'none' }} transform={`rotate(-90 0.07 ${y0 + 0.5})`}>
                 DN
               </text>
             </>
@@ -356,7 +357,7 @@ export function FurnitureSymbol({ type, w, d, color, h = 3, ghost, down }: Symbo
             <>
               <path d={`M0,${d / 2 - 0.12} V${tip}`} {...line} />
               <path d={`M${-0.1},${tip + 0.14} L0,${tip} L0.1,${tip + 0.14}`} {...line} strokeLinejoin="round" />
-              <text x={0.07} y={d / 2 - 0.2} fontSize={0.16} fontWeight={700} fill={stroke} style={{ userSelect: 'none' }} transform={`rotate(-90 0.07 ${d / 2 - 0.2})`}>
+              <text x={0.07} y={d / 2 - 0.2} fontSize={0.16} fontWeight={700} fill={stroke} textRendering="auto" style={{ userSelect: 'none' }} transform={`rotate(-90 0.07 ${d / 2 - 0.2})`}>
                 UP
               </text>
             </>
