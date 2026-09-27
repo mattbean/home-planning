@@ -30,6 +30,7 @@ function fakeBucket(files: Record<string, string>): Bucket & { signed: { key: st
 const staticDir = mkdtempSync(join(tmpdir(), 'roomy-site-'))
 mkdirSync(join(staticDir, 'assets'))
 writeFileSync(join(staticDir, 'index.html'), '<title>Roomy</title>')
+writeFileSync(join(staticDir, 'home.html'), '<title>Roomy: plan your home in 2D and 3D</title>')
 writeFileSync(join(staticDir, 'download.html'), '<title>Download Roomy for Mac</title>')
 writeFileSync(join(staticDir, 'assets', 'index-abc123.js'), 'console.log(1)')
 
@@ -71,10 +72,26 @@ describe('site', () => {
     expect(res.headers.get('cache-control')).toBe('no-cache')
   })
 
-  it('serves the web app with the right caching', async () => {
-    const index = await app.request('/')
+  it('serves the home page at the root and the web app at /app', async () => {
+    const home = await app.request('/')
+    expect(await home.text()).toContain('plan your home')
+    expect(home.headers.get('cache-control')).toBe('no-cache')
+    const index = await app.request('/app')
+    expect(await index.text()).toContain('<title>Roomy</title>')
     expect(index.headers.get('cache-control')).toBe('no-cache')
-    expect(await (await app.request('/some/route')).text()).toContain('<title>Roomy</title>')
+    // Its files are linked relative to /app, so /app/ must not serve it.
+    const slash = await app.request('/app/?debug')
+    expect(slash.status).toBe(301)
+    expect(slash.headers.get('location')).toBe('/app?debug')
+  })
+
+  it("says so when there's no page", async () => {
+    const res = await app.request('/some/route')
+    expect(res.status).toBe(404)
+    expect(await res.text()).toContain('href="/app"')
+  })
+
+  it('caches hashed files forever', async () => {
     const asset = await app.request('/assets/index-abc123.js')
     expect(asset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
     const missing = await app.request('/assets/index-gone.js')

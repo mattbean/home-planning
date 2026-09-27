@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Roomy is a simple home planner. Drag out rooms and the walls build themselves, add doors, windows and furniture, and see it all in 3D, in your browser or as a Mac app." />
+    <meta name="theme-color" content="#F3F2EF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Roomy: plan your home in 2D and 3D" />
+    <meta property="og:description" content="Drag out rooms and the walls build themselves. Add doors, windows and furniture, then walk through it in 3D." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3.5 10.2 12 3.5l8.5 6.7V20a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5v-9.8Z' fill='%23E5573F'/%3E%3Cpath d='M9 20.5v-5.5h6v5.5' stroke='%23fff' stroke-width='1.8' fill='none'/%3E%3C/svg%3E" />
+    <title>Roomy: plan your home in 2D and 3D</title>
+    <script type="module" src="/src/home/main.tsx"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="wrap bar-inner">
+        <a class="brand" href="/" aria-label="Roomy home">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7V20a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5v-9.8Z" fill="currentColor" /><path d="M9 20.5v-5.5h6v5.5" stroke="#fff" stroke-width="1.8" fill="none" /></svg>
+          Roomy
+        </a>
+        <nav class="bar-nav" aria-label="Get Roomy">
+          <a class="bar-link" href="#mac">Mac app</a>
+          <a class="button small" href="/app" data-open>Open Roomy</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title">Draw your home. See it in&nbsp;3D.</h1>
+          <p class="lede">Drag out rooms and the walls build themselves. Add doors, windows and furniture at real sizes, then walk through it at eye level.</p>
+          <div class="actions">
+            <a class="button" href="/app" data-open data-open-main>Open Roomy</a>
+            <a class="button quiet" href="#mac">Get the Mac app</a>
+          </div>
+          <p class="fine" id="open-note">Runs in your browser. No account, nothing to install.</p>
+        </div>
+        <figure class="hero-figure">
+          <div id="hero-model" class="hero-model"></div>
+          <figcaption class="visually-hidden">Maple House, the sample home in Roomy, drawn as a floor plan that turns into a 3D model.</figcaption>
+        </figure>
+      </section>
+
+      <section class="together wrap" aria-labelledby="together-title">
+        <div class="together-copy">
+          <h2 id="together-title">The plan and the 3D view move together</h2>
+          <p>Every room you drag, door you add and sofa you turn shows up in 3D while you do it. Switch to Walk to look around at eye level, or turn on Cutaway to lower the walls and see inside.</p>
+        </div>
+        <div class="shot">
+          <img class="shot-light" src="./src/home/shots/split-light.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Roomy with Maple House open: the ground floor plan on the left and the same house in 3D on the right." />
+          <img class="shot-dark" src="./src/home/shots/split-dark.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Roomy with Maple House open: the ground floor plan on the left and the same house in 3D on the right." />
+        </div>
+      </section>
+
+      <section class="details wrap" aria-labelledby="details-title">
+        <h2 id="details-title" class="visually-hidden">What you can do in Roomy</h2>
+
+        <div class="feature measure-feature">
+          <div class="feature-copy">
+            <h3>Type sizes the way you say them</h3>
+            <p><span class="say">12′ 6″</span>, <span class="say">12.5</span>, <span class="say">150″</span> and <span class="say">3.81 m</span> all mean the same length to Roomy. Click any dimension on the plan and type the new one, or try it on this bedroom.</p>
+          </div>
+          <div id="measure" class="measure"></div>
+        </div>
+
+        <ul class="facts">
+          <li>
+            <h3>Rooms, not walls</h3>
+            <p>Drag out a rectangle or click corner by corner. Rooms snap together, shared walls merge into one, and outside walls come out thicker than inside ones.</p>
+          </li>
+          <li>
+            <h3>Everything lines up</h3>
+            <p>Corners snap to guides, rooms dock against each other, and furniture slides flush against walls and tucks into corners.</p>
+          </li>
+          <li>
+            <h3>Every floor of the house</h3>
+            <p>Stack floors, give each its own ceiling height, and trace over the floor below. Stairs cut through the floor above on their own.</p>
+          </li>
+          <li>
+            <h3>Doors, windows, and walls that come down</h3>
+            <p>Click a wall to add a door or window. Take a wall out and the rooms on each side stay separate spaces.</p>
+          </li>
+          <li>
+            <h3>Try another layout</h3>
+            <p>Keep as many plans as you like, and duplicate one to try a different idea without losing the first.</p>
+          </li>
+          <li>
+            <h3>Your work stays put</h3>
+            <p>Roomy saves as you go and can undo anything. Save a plan to a file, or export the plan or a 3D view as an image.</p>
+          </li>
+        </ul>
+
+        <div class="feature stencil-feature">
+          <div class="feature-copy">
+            <h3>Furniture at its real size</h3>
+            <p>About fifty pieces at standard sizes, each with a plan symbol and a 3D model. Here they all are, drawn to the same scale.</p>
+          </div>
+          <div id="stencil" class="stencil"></div>
+        </div>
+      </section>
+
+      <section class="claude wrap" aria-labelledby="claude-title">
+        <div class="claude-copy">
+          <h2 id="claude-title">Or describe it, and Claude draws it</h2>
+          <p>Roomy works with Claude. Tell Claude about the home you have in mind, and it plans the rooms, adds doors, windows and furniture, checks its work and fixes what it finds. Every change shows up in Roomy as it happens, and <kbd>⌘Z</kbd> undoes it.</p>
+          <ol class="steps">
+            <li><span>Get Roomy for Mac.</span></li>
+            <li><span>In Roomy’s menu, choose <b>Connect to Claude</b>.</span></li>
+            <li><span>Install it in Claude Desktop with one click, or add it to Claude Code with the command Roomy shows you.</span></li>
+          </ol>
+        </div>
+        <figure class="claude-demo">
+          <blockquote class="brief"><p>A 3-bed, 2-bath ranch with an open kitchen and a big deck.</p></blockquote>
+          <div id="ranch" class="ranch"></div>
+          <figcaption>Claude designed this in Roomy from that one sentence, in about a minute and a half.</figcaption>
+        </figure>
+      </section>
+
+      <section class="mac wrap" id="mac" aria-labelledby="mac-title">
+        <img class="mac-icon" src="/roomy-icon.png" width="128" height="128" alt="" />
+        <div class="mac-copy">
+          <h2 id="mac-title">Roomy for Mac</h2>
+          <p>The same Roomy in its own window. Each plan is saved as a file on your Mac, Roomy updates itself, and it’s how you connect Roomy to Claude.</p>
+          <div class="actions">
+            <a class="button" href="/download/mac">Download for Mac</a>
+            <a class="button quiet" href="/app" data-open>Open in your browser</a>
+          </div>
+          <p class="fine" id="mac-meta">For Macs with Apple silicon, on macOS 13 or later. The first time you open it, macOS asks you to allow it. <a href="/download">See how</a>.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot wrap">
+      <p>© 2026 Matt Bean</p>
+      <nav aria-label="Footer">
+        <a href="/app" data-open>Open Roomy</a>
+        <a href="/download">Download for Mac</a>
+      </nav>
+    </footer>
+  </body>
+</html>

@@ -17,7 +17,7 @@ A simple home planner: lay out a multi-floor house in 2D and 3D, with rooms, cei
 
 ```bash
 npm install
-npm run dev           # http://localhost:5173
+npm run dev           # http://localhost:5173 (the website's home page is at /home.html)
 npm run build         # static site in dist/
 npm run build:single  # dist-single/roomy.html: one file that opens anywhere, even from disk
 npm test              # geometry, walls, snapping, openings and unit parsing
@@ -68,7 +68,8 @@ Keep a copy of the key and its password somewhere safe, such as a password manag
 
 It's live at https://roomy-production-fdc4.up.railway.app, hosted on [Railway](https://railway.com). Every push to `main` deploys once CI passes. Railpack runs `npm run build`, then `npm start` runs `server/index.ts`, a small [Hono](https://hono.dev) server that Node runs directly (no build step). It serves:
 
-- `/`: the web app, with long-lived caching for the hashed files in `dist/assets/`
+- `/`: the home page (`home.html`, drawn with the app's own plan code from `src/home/`)
+- `/app`: the web app, with long-lived caching for the hashed files in `dist/assets/`
 - `/download`: the Mac app's download page, and `/download/mac` for the latest `.dmg`
 - `/updates/latest.json` and `/updates/releases/…`: the feed the Mac app updates from
 
@@ -84,6 +85,7 @@ All lengths are stored in meters. Walls are never stored: `src/lib/walls.ts` der
 
 ```
 src/
+  home/        the website's home page: the drawn-then-3D hero, measurement demo, furniture sheet
   lib/         geometry, walls, snapping, units, catalog (with procedural 3D models), ops
   store/       app state, undo history, sample house
   components/

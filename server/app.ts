@@ -60,15 +60,18 @@ export function createApp({ bucket, staticDir }: Options) {
 
   app.get('/download', cacheFor('no-cache'), serveStatic({ root: staticDir, path: 'download.html' }))
 
-  // ── The web app ──────────────────────────────────────────────────────────
+  // ── The home page and the web app ────────────────────────────────────────
+  // Pages are revalidated so a new deploy shows on reload.
+  app.get('/', cacheFor('no-cache'), serveStatic({ root: staticDir, path: 'home.html' }))
+  app.get('/app', cacheFor('no-cache'), serveStatic({ root: staticDir, path: 'index.html' }))
+  // The app links its files relative to itself, so under /app/ they'd miss.
+  app.get('/app/', (c) => c.redirect(`/app${new URL(c.req.url).search}`, 301))
   // Vite puts a content hash in every file name under /assets, so those
-  // files can be cached forever. A missing asset is a 404, never index.html.
+  // files can be cached forever. A missing asset is a 404, never a page.
   app.use('/assets/*', cacheFor('public, max-age=31536000, immutable'), serveStatic({ root: staticDir }))
   app.get('/assets/*', (c) => c.text('Not found', 404))
-  // Everything else falls back to index.html, revalidated so a new deploy
-  // shows on reload.
   app.use('*', cacheFor('no-cache'), serveStatic({ root: staticDir }))
-  app.get('*', serveStatic({ root: staticDir, path: 'index.html' }))
+  app.get('*', (c) => c.html(NOT_FOUND, 404))
 
   app.onError((err, c) => {
     console.error(err)
@@ -76,6 +79,10 @@ export function createApp({ bucket, staticDir }: Options) {
   })
   return app
 }
+
+const NOT_FOUND = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found · Roomy</title>
+<body style="font: 16px/1.5 -apple-system, system-ui, sans-serif; max-width: 30em; margin: 20vh auto; padding: 0 16px; color: #1e1f22; background: #f3f2ef">
+<p>There's no page here. <a href="/" style="color: #cf4430">Go to the Roomy home page</a> or <a href="/app" style="color: #cf4430">open Roomy</a>.</p>`
 
 /** Signed links expire, so the redirect itself must never be cached. */
 function redirect(c: Parameters<MiddlewareHandler>[0], url: string) {

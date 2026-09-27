@@ -1,4 +1,4 @@
-// The website: the web app, the Mac app download page, and the update feed
+// The website: the home page, the web app, the Mac app download page, and the update feed
 // the Mac app checks. Node runs this TypeScript directly (type stripping).
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
