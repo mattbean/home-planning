@@ -1,17 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { sampleProject } from '../store/sample'
 import { PALETTES, useTheme } from '../lib/theme'
 import { Model, SPIN } from './Model'
 import { Fitted } from './Fitted'
+import type { HouseProps } from './House'
 
 const ZOOM = 46
 const TILT = 56
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const canWebGL = () => {
+  try {
+    const c = document.createElement('canvas')
+    return !!(c.getContext('webgl2') ?? c.getContext('webgl'))
+  } catch {
+    return false
+  }
+}
 
 /**
  * Maple House's ground floor draws itself (rooms, walls, furniture, labels),
- * then its walls rise into a model you can turn. Plan and 3D switch back and
- * forth like the app's own view switcher.
+ * then fades into the app's own 3D view seen from straight above, and the
+ * camera swings down while the walls grow up around the furniture. Plan and
+ * 3D switch back and forth like the app's own view switcher. Without WebGL,
+ * the drawing's walls rise into a card model instead.
  */
 export function Hero() {
   const theme = useTheme()
@@ -19,7 +30,23 @@ export function Hero() {
   const [still] = useState(reduceMotion)
   const [mode, setMode] = useState<'plan' | '3d'>(still ? '3d' : 'plan')
   const [drawing, setDrawing] = useState(!still)
+  const [House, setHouse] = useState<ComponentType<HouseProps> | null>(null)
+  const [gl, setGl] = useState<'loading' | 'ready' | 'failed'>('loading')
+  // Which picture is on top: the drawing, or the 3D view.
+  const [shown, setShown] = useState<'plan' | '3d'>('plan')
   const chose = useRef(false)
+
+  // The 3D view loads while the plan draws itself.
+  useEffect(() => {
+    if (!canWebGL()) return setGl('failed')
+    import('./House').then(
+      (m) => {
+        setHouse(() => m.default)
+        setGl('ready')
+      },
+      () => setGl('failed'),
+    )
+  }, [])
 
   // Once the plan has drawn itself it rises into 3D, unless someone already picked a view.
   useEffect(() => {
@@ -32,17 +59,24 @@ export function Hero() {
     }
   }, [still])
 
+  // 3D comes up as soon as it's asked for and loaded. The drawing comes back
+  // once the camera is overhead again (see onSettle).
+  useEffect(() => {
+    if (mode === '3d' && gl === 'ready') setShown('3d')
+  }, [mode, gl])
+
   const pick = (m: 'plan' | '3d') => {
     chose.current = true
     setDrawing(false)
     setMode(m)
   }
 
-  // Dragging turns the model: sideways spins it, up and down (with a mouse) tilts it.
+  // Without WebGL the drawing's own walls rise, and dragging turns that model.
+  const card = gl === 'failed'
   const drag = useRef<{ x: number; y: number; spin: number; tilt: number } | null>(null)
   const turn = useRef({ spin: SPIN, tilt: TILT })
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (mode !== '3d' || e.button !== 0) return
+    if (!card || mode !== '3d' || e.button !== 0) return
     drag.current = { x: e.clientX, y: e.clientY, ...turn.current }
     e.currentTarget.classList.add('turning')
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -61,13 +95,26 @@ export function Hero() {
     e.currentTarget.classList.remove('turning')
   }
 
+  const hint = mode === 'plan' ? 'Maple House, the sample home.' : gl === 'loading' ? 'Loading the 3D view…' : 'Drag to turn it.'
+
   return (
     <>
-      <Fitted className="hero-frame" max={1.15}>
+      <Fitted
+        className="hero-frame"
+        max={1.15}
+        overlay={(fit) =>
+          House && (
+            <div className="house-gl" data-on={shown === '3d' || undefined}>
+              <House floor={project.floors[0]} scale={ZOOM * fit} mode={mode} dark={theme === 'dark'} still={still} onSettle={(m) => m === 'plan' && setShown('plan')} />
+            </div>
+          )
+        }
+      >
         <div
           className="stage"
-          data-mode={mode}
+          data-mode={card ? mode : 'plan'}
           data-drawing={drawing || undefined}
+          data-gl={shown === '3d' || undefined}
           style={{ '--spin': `${SPIN}deg`, '--tilt': `${TILT}deg` } as React.CSSProperties}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -86,7 +133,9 @@ export function Hero() {
             3D
           </button>
         </div>
-        <span className="stage-hint">{mode === '3d' ? 'Drag to turn it.' : 'Maple House, the sample home.'}</span>
+        <span className="stage-hint" aria-live="polite">
+          {hint}
+        </span>
       </div>
     </>
   )

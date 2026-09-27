@@ -305,6 +305,7 @@ kbd {
 }
 .stage-controls {
   position: relative;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -379,7 +380,9 @@ kbd {
   transform-origin: 0 0;
   /* Flat, the walls are the plan's wall lines. */
   transform: scaleZ(0.001);
-  transition: transform 1.2s cubic-bezier(0.3, 0, 0.2, 1) 0.25s;
+  transition:
+    transform 1.2s cubic-bezier(0.3, 0, 0.2, 1) 0.25s,
+    opacity 0.35s ease;
 }
 .stage[data-mode='3d'] .model-walls {
   transform: scaleZ(1);
@@ -407,6 +410,34 @@ kbd {
 }
 .room-pen {
   opacity: 0;
+}
+
+/* The app's 3D view, over the drawing. It starts overhead at the drawing's
+   own scale, so the two cross-fade, and reaches past the drawing so tall
+   walls aren't cut off once the camera swings down. */
+.model-ground,
+.model-floor {
+  transition: opacity 0.35s ease;
+}
+.stage[data-gl] .model-ground,
+.stage[data-gl] .model-floor,
+.stage[data-gl] .model-walls {
+  opacity: 0;
+}
+.house-gl {
+  position: absolute;
+  inset: -14% -8%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+.house-gl[data-on] {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: grab;
+}
+.house-gl[data-on]:active {
+  cursor: grabbing;
 }
 
 /* The plan draws itself once: rooms settle into place with the pen on them,
@@ -874,6 +905,9 @@ h2 {
   }
   .model,
   .model-walls,
+  .model-ground,
+  .model-floor,
+  .house-gl,
   .sill > .top {
     transition: none !important;
   }
