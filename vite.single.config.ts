@@ -10,7 +10,7 @@ export default mergeConfig(
       outDir: 'dist-single/build',
       emptyOutDir: true,
       chunkSizeWarningLimit: 4000,
-      rolldownOptions: { output: { codeSplitting: false } },
+      rolldownOptions: { input: 'index.html', output: { codeSplitting: false } },
     },
   }),
 )
