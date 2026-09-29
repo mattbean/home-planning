@@ -88,7 +88,7 @@ describe('site', () => {
   it("says so when there's no page", async () => {
     const res = await app.request('/some/route')
     expect(res.status).toBe(404)
-    expect(await res.text()).toContain('href="/app"')
+    expect(await res.text()).toContain('href="/"')
   })
 
   it('caches hashed files forever', async () => {

@@ -4,7 +4,6 @@ import { StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Project } from '../store/types'
 import { PALETTES, useTheme } from '../lib/theme'
-import { listPlans } from '../lib/storage'
 import { Hero } from './Hero'
 import { Measure } from './Measure'
 import { Stencil } from './Stencil'
@@ -34,14 +33,6 @@ mount('hero-model', <Hero />)
 mount('measure', <Measure />)
 mount('stencil', <Stencil />)
 mount('ranch', <Ranch />)
-
-// People who already have plans in this browser go straight back to them.
-const plans = listPlans().length
-if (plans) {
-  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-open-main]')) a.textContent = 'Open your plans'
-  const note = document.getElementById('open-note')
-  if (note) note.textContent = plans === 1 ? 'Your plan is saved in this browser.' : `Your ${plans} plans are saved in this browser.`
-}
 
 // The current Mac release, from the same feed the app updates from.
 fetch('/updates/latest.json')

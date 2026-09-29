@@ -82,7 +82,7 @@ export function createApp({ bucket, staticDir }: Options) {
 
 const NOT_FOUND = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found · Roomy</title>
 <body style="font: 16px/1.5 -apple-system, system-ui, sans-serif; max-width: 30em; margin: 20vh auto; padding: 0 16px; color: #1e1f22; background: #f3f2ef">
-<p>There's no page here. <a href="/" style="color: #cf4430">Go to the Roomy home page</a> or <a href="/app" style="color: #cf4430">open Roomy</a>.</p>`
+<p>There's no page here. <a href="/" style="color: #cf4430">Go to the Roomy home page</a>.</p>`
 
 /** Signed links expire, so the redirect itself must never be cached. */
 function redirect(c: Parameters<MiddlewareHandler>[0], url: string) {
